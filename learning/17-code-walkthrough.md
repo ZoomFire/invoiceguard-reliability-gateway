@@ -93,3 +93,9 @@ Mock provider `/v1/webhooks/deliver` stores a synthetic event in its separate SQ
 The existing worker first claims normal invoice jobs. When none are eligible, `SqlAlchemyWebhookRepository.process_one()` claims one inbox row with `FOR UPDATE SKIP LOCKED`, locks the matching tenant invoice, checks revision/terminal safety and atomically updates provider submission, invoice, audit and inbox state.
 
 Hinglish: pehle machine ID + scope check; phir tenant key ke record se. Callback mein raw bytes ka HMAC verify; pehle DB inbox commit; fir worker state update. Duplicate callback does not create second event.
+
+## Phase 7 frontend path
+
+`web/src/main.tsx` maps public routes and `/app` workspace routes. `components/Shell.tsx` keeps site navigation separate from operations navigation. `session.tsx` holds theme and the user-pasted key in memory. `api.ts` sends `X-API-Key` and idempotency headers through the same-origin `/api/v1` path. `WorkspacePages.tsx` uses TanStack Query for server reads, and the invoice form uses integer decimal units for its estimate before FastAPI validates the submitted total. `PlaygroundPage.tsx` calls actual local mock scenarios with synthetic data. The FastAPI static mount serves a built SPA only when `web/dist/index.html` exists.
+
+Verification status: TypeScript and ESLint pass. Vite is blocked by Windows Application Control, so source inspection is not equivalent to a rendered browser walkthrough.

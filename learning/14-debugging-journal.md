@@ -56,3 +56,7 @@ Adding auth initially caused old tests to return 401, as expected because they h
 ## HMAC raw-byte test
 
 Webhook tests exercise valid HMAC, changed signed content, old timestamp, duplicate delivery and stale revision behavior. Synthetic secret only; never use a real provider key in tests.
+
+## Phase 7 — Vite blocked by local Application Control
+
+`npm run typecheck` and `npm run lint` work, but Vite build and dev startup both stop while loading `@rollup/rollup-win32-x64-msvc` with `ERR_DLOPEN_FAILED`. Windows Application Control names the native module as blocked. I stopped at the policy boundary rather than trying to replace/disable the control. Result: source checks are verified; actual rendering, screenshots and browser flows remain unverified.

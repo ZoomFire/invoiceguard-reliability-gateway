@@ -48,3 +48,14 @@
 - **Limits:** 1 MiB general body, 64 KiB webhook default, pagination max, in-process token buckets (not distributed).
 - **Protocol:** Mock uses timestamp+event ID+raw bytes and hex; Marmin current docs use raw body only, Base64, `X-HMAC-Signature`.
 - **Checkpoint:** no mastery claimed until you explain each concept using our behavior.
+
+## Phase 7 frontend
+
+- **React:** components are functions; props pass inputs; state changes trigger rerender.
+- **Routing:** React Router maps URLs to public/workspace layouts; backend still authorizes.
+- **Server state:** TanStack Query reads/polls API-owned invoices/jobs/metrics; local form input stays in component state.
+- **Credential:** API key lives in React memory only; reload clears it. Backend scope and tenant checks are authoritative.
+- **Money:** decimal string → BigInt cents/milli-units for UI estimate; backend Decimal validates actual total.
+- **Safe submission:** no automatic retry for invoice POST; stable idempotency key per user intent.
+- **Responsive:** Grid/Flexbox collapse; mobile sidebar becomes drawer; table scrolls horizontally; reduced-motion respected.
+- **Known verification gap:** tsc/lint pass; Rollup native module blocked; no browser render/screenshot/E2E claim.

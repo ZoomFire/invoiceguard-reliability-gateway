@@ -11,6 +11,7 @@ node_modules/
 dist/
 
 *.egg-info/
+.tsbuildinfo
 .local/
 __pycache__/
 .ruff_cache/

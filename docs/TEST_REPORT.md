@@ -120,3 +120,14 @@ This single small sample showed two processes slower than one, likely dominated 
 - `python -m alembic check`: **No new upgrade operations detected** at revision 07.
 - `.venv\Scripts\python.exe -m pip check`: **No broken requirements found**. `pip-audit` is not installed in the project environment. An isolated `uvx --from pip-audit pip-audit --help` attempt was blocked by Windows Application Control (OS error 4551), so no dependency vulnerability scan result is claimed. No security setting was bypassed.
 - No real Marmin request was made. The mock signature, events, response statuses and revision fields are not proof of compatibility with Marmin.
+
+## Phase 7 frontend engineering verification
+
+- TypeScript: `npm run typecheck` in `web/` — **passed** (`tsc -b --pretty`).
+- Lint: `npm run lint` in `web/` — **passed** (ESLint flat config with TypeScript and React Hooks rules).
+- Formatting: Prettier ran across `web/src`, `web/index.html`, and frontend package/config files.
+- Frontend dependency installation audited **174 packages, 0 vulnerabilities reported** by npm's install-time audit. This is the local npm audit output, not a separate third-party penetration review.
+- Vite build: `npm run build` — TypeScript stage passed, then Vite failed loading `@rollup/rollup-win32-x64-msvc` because Windows Application Control blocked the native module (`ERR_DLOPEN_FAILED`). `npm run dev -- --host 127.0.0.1` was blocked by the same module. No workaround or policy bypass was attempted.
+- Backend regression after frontend static-file integration: `.venv\Scripts\python.exe -m pytest -q` — **59 passed in 40.36 seconds**. Tests use the isolated test database; no production data was modified.
+- Browser-based visual inspection, screenshots, frontend unit/component tests, browser integration/E2E, Lighthouse, and production bundle checks were not completed because the application could not be rendered through Vite on this host. Source-level route and interaction inventory is in [INTERACTION_AUDIT.md](INTERACTION_AUDIT.md).
+

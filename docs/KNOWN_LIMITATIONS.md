@@ -23,3 +23,12 @@
 - No browser dashboard authentication, sessions, JWT or OAuth. No CORS allowlist is configured because no browser frontend exists.
 - No CSP/XSS frontend controls; there is no HTML rendering surface.
 - Full OWASP review, fuzzing, penetration testing, dependency vulnerability scan, secret manager integration and production incident runbooks remain deployment tasks.
+
+## Phase 7 frontend
+
+- The browser UI is a local portfolio frontend. No signup, sessions, OAuth, key-issuance UI, or persistent browser key storage is implemented.
+- The backend has no tenant-scoped webhook inbox listing endpoint or per-invoice provider-submission detail endpoint; the UI explicitly discloses the webhook browsing gap.
+- Mock-provider simulation requires a connected scoped key. No production provider transaction is performed and no safe public out-of-order-event injection route exists.
+- The React/TypeScript sources pass `tsc -b`, but Vite dev/build could not start because Windows Application Control blocked `@rollup/rollup-win32-x64-msvc`. Browser visual checks, screenshots, E2E and production bundle verification are outstanding.
+- External Google Fonts need network access; system font fallbacks are defined.
+- Production hosting still requires HTTPS, CSP/security headers, deliberate CORS, session/key operations policy, multi-process rate limiting, and deployment review.
