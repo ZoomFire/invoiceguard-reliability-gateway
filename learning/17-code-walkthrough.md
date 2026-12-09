@@ -80,3 +80,16 @@ Database connectivity is checked by `/ready`, not `/health`. `/health` remains 2
 9. Each transition appends an audit event. `GET /api/v1/invoices/{id}/events`, `/api/v1/jobs`, `/api/v1/metrics`, and `/api/v1/workers/health` expose persisted state.
 
 **Hinglish:** pehle transaction me invoice aur job dono pakke; phir worker chhota claim leta; database transaction band karke provider call karta; jawab safe ho to complete, doubt ho to pehle lookup. Purana worker token se reject hota hai. Actual successful local event order: `invoice.queued → job.claimed → job.external_started → invoice.accepted`.
+# Phase 6 end-to-end walkthrough
+
+## ERP request
+
+`X-API-Key` → `app/core/auth.py:require_api_key` parses prefix, hashes full credential, constant-time compares, checks active/expiry/tenant and constructs `Principal`. `require_scope` checks permission. `app/api/v1.py` passes the principal tenant to service/repository. `InvoiceRepository.create_idempotent` binds idempotency claim, invoice/items, provider submission, processing job and audit in one transaction. Client-supplied tenant is never read.
+
+## Provider event
+
+Mock provider `/v1/webhooks/deliver` stores a synthetic event in its separate SQLite DB, signs timestamp + event ID + raw JSON and sends a real HTTP POST with up to three attempts. InvoiceGuard body-size middleware caps bytes; receiver checks timestamp and HMAC before JSON parsing; account mapping supplies tenant. The unique inbox row is committed before response.
+
+The existing worker first claims normal invoice jobs. When none are eligible, `SqlAlchemyWebhookRepository.process_one()` claims one inbox row with `FOR UPDATE SKIP LOCKED`, locks the matching tenant invoice, checks revision/terminal safety and atomically updates provider submission, invoice, audit and inbox state.
+
+Hinglish: pehle machine ID + scope check; phir tenant key ke record se. Callback mein raw bytes ka HMAC verify; pehle DB inbox commit; fir worker state update. Duplicate callback does not create second event.

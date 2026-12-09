@@ -8,3 +8,18 @@
 - Retry scheduling stores one current job row rather than an immutable attempt table. Audit events preserve transitions, but retention, privacy, and partitioning are future design work.
 - Provider lookup may be eventual or unavailable. After bounded inconclusive reconciliation, the system stops automated action and requires manual review.
 - Graceful shutdown does not interrupt a synchronous HTTP call. Lease length must exceed the adapter timeout; production execution needs renewal and orchestration coordination.
+
+---
+
+## Phase 6 addendum
+
+- No live Marmin adapter, secret provisioning, sandbox contract test, regulatory payload conversion or Marmin-specific webhook parser.
+- Mock webhook secret is one environment-configured shared key, not encrypted per integration in a secrets manager. Production should support account-specific secret rotation.
+- Local mock protocol uses timestamp + event ID + raw body and hex signature; Marmin uses raw body only and Base64 `X-HMAC-Signature`.
+- Webhook inbox cleanup/retention, dead-letter inspection API and operator re-drive command are not implemented. Failed normalized records remain persisted.
+- Mock sender persists event and delivery attempts, retries up to three times during the synchronous simulator call, but has no independent durable retry worker after its own process crash.
+- API/event rate limits are per-process. Multi-instance deployments need shared rate limiting and abuse telemetry.
+- Tenant isolation is enforced in application queries, not PostgreSQL RLS.
+- No browser dashboard authentication, sessions, JWT or OAuth. No CORS allowlist is configured because no browser frontend exists.
+- No CSP/XSS frontend controls; there is no HTML rendering surface.
+- Full OWASP review, fuzzing, penetration testing, dependency vulnerability scan, secret manager integration and production incident runbooks remain deployment tasks.

@@ -7,15 +7,20 @@ Interactive contract is generated at `/docs`; OpenAPI JSON is at `/openapi.json`
 | GET | `/health` | Process health | 200 |
 | GET | `/ready` | PostgreSQL readiness | 200 or 503 |
 | GET | `/api/v1` | API version info | 200 |
-| POST | `/api/v1/invoices` | Validate and idempotently persist an invoice and its items in PostgreSQL | 201 |
-| GET | `/api/v1/invoices?page=1&page_size=20` | List a page | 200 |
-| GET | `/api/v1/invoices/{invoice_id}` | Retrieve one record | 200 |
+| POST | `/api/v1/invoices` | Authenticated, scoped, tenant-derived idempotent invoice creation | 201 |
+| GET | `/api/v1/invoices?page=1&page_size=20` | Tenant-scoped invoice page | 200 |
+| GET | `/api/v1/invoices/{invoice_id}` | Tenant-scoped invoice | 200/404 |
+| POST | `/api/v1/webhooks/mock-provider` | HMAC-authenticated durable mock webhook inbox | 202/200 duplicate |
 
 Errors use `{"error":{"code":"...","message":"...","details":...,"request_id":"..."}}`. Validation returns 422, idempotency mismatch/business duplicate returns 409, absent invoice 404, database unavailability 503, unexpected application error 500. Every response includes `X-Request-ID`.
 
+## Authentication and scopes
+
+All invoice, submission, job, audit and operational routes except the public health/readiness/API-info endpoints require `X-API-Key`. Create a local key using `python -m scripts.manage_api_key create`; the secret is shown once and only a digest is stored. Use `python -m scripts.manage_api_key revoke <key_id>` to revoke. Scope matrix is in [AUTHORIZATION.md](AUTHORIZATION.md). `401` means invalid/missing/expired/revoked credentials; `403` means a valid key lacks scope. Tenant is obtained from the key record; callers cannot choose it.
+
 ## Idempotent invoice creation
 
-`POST /api/v1/invoices` requires `Idempotency-Key`. Use one key for retries of the same logical submission. The key is 1–128 ASCII letters, digits, `.`, `_`, `:`, or `-`; do not send invoice data or secrets in the key. Current scope is the fixed server-side demo tenant plus operation `invoice.create.v1`. There is no client tenant-selection header or query parameter.
+`POST /api/v1/invoices` requires `Idempotency-Key`. Use one key for retries of the same logical submission. The key is 1–128 ASCII letters, digits, `.`, `_`, `:`, or `-`; do not send invoice data or secrets in the key. Idempotency scope is the authenticated tenant plus operation `invoice.create.v1`. There is no client tenant-selection header or query parameter.
 
 - New key and valid body: HTTP 201, `Idempotency-Replayed: false`, one invoice.
 - Same key and equivalent body: same HTTP 201 and response body, `Idempotency-Replayed: true`, no new invoice.
@@ -49,7 +54,11 @@ In Postman, use POST to `/api/v1/invoices`, set the `Idempotency-Key` header, se
 
 Money must be represented as JSON strings. Demo total = sum of each `quantity × unit_price` rounded half-up to cents, plus supplied line tax amounts. This does not implement a jurisdiction's tax rules.
 
-Invoice data, idempotency records, and queued provider work persist in local PostgreSQL. The API assigns all requests to one seeded development tenant because tenant authentication/selection is not implemented. See [asynchronous processing](#phase-5-asynchronous-processing-and-operations).
+Invoice data, idempotency records, and queued provider work persist in local PostgreSQL. Tenant scope comes from the API key; API reads and replays cannot cross tenant boundaries. See [asynchronous processing](#phase-5-asynchronous-processing-and-operations).
+
+## Signed mock webhooks
+
+Only the independent local mock protocol is implemented. Configure `MOCK_WEBHOOK_SECRET` and map a trusted provider account with `python -m scripts.manage_webhook_integration synthetic-account`. Send `POST /api/v1/webhooks/mock-provider` with `X-Webhook-Timestamp`, `X-Webhook-Event-Id`, and `X-Webhook-Signature`. The exact protocol and payload are documented in [WEBHOOK_PROTOCOL.md](WEBHOOK_PROTOCOL.md); architecture and worker behavior are in [WEBHOOK_ARCHITECTURE.md](WEBHOOK_ARCHITECTURE.md). This endpoint does not parse or accept the real Marmin payload/signature format.
 
 ## Provider submission demo (Phase 4 behavior, historical)
 

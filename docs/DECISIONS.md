@@ -47,3 +47,16 @@ Keys do not expire automatically. Storage grows, but silently reusing an expired
 ## Phase 5 durable jobs in PostgreSQL
 
 Use PostgreSQL `processing_jobs` rather than adding Redis/Kafka/RabbitMQ for this MVP. The invoice, idempotency record, submission, job, and initial audit event must commit together. `FOR UPDATE SKIP LOCKED` distributes eligible rows to concurrent workers; an expiring lease and increasing fencing token protect local state. The provider call runs outside the claim transaction. Retry time is stored in `scheduled_at`, with jitter and provider `Retry-After` as a lower bound. Ambiguous outcomes transition to reconciliation; only a provider adapter with a verified definitive-not-found or idempotency contract may authorize resubmission. Safe attempts dead-letter; unresolved ambiguity goes to manual review. This remains at-least-once execution and is not a universal exactly-once external guarantee.
+
+---
+
+## Phase 6 addendum
+
+1. **API key over JWT/OAuth:** the integration is server-to-server and needs static machine identity/scopes; no dashboard user/session exists. This avoids token infrastructure without a use case.
+2. **Digest at rest:** API key secret has 256-bit random entropy, allowing SHA-256 digest lookup; unlike passwords, it is not human-chosen. Full credential is revealed once by local CLI.
+3. **Tenant from principal:** never trust caller tenant selectors. Application query predicates provide tenant isolation; PostgreSQL RLS is deferred.
+4. **Webhook inbox uses normalized fields:** commit event before ACK; avoid retaining full financial payload. Unique constraint + digest distinguishes retry from reused ID.
+5. **Existing worker drains inbox:** event processing is a short DB-only state transaction, so the inbox is a durable worklist. No redundant general processing job is introduced.
+6. **Mock revision is not provider reality:** only synthetic tests use revisions. Actual Marmin documentation says events represent latest state and has a different raw-body/Base64 HMAC contract.
+7. **Process-local rate limits:** no Redis dependency for a local demo; document lack of cross-process coordination.
+8. **No live Marmin calls:** credentials, provisioned account, full UAE invoice schema and sandbox access are unavailable. Do not infer live compatibility from mock tests.

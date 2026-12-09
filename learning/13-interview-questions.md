@@ -120,3 +120,49 @@ Each professional answer is followed by a Hinglish explanation. These answers de
 28. **How avoid hot-row contention?** Each job is an independent row; short transactions and skip-locked claims reduce waiting. A single global queue counter would create a hotspot and is avoided. **Hinglish:** alag job rows par workers kaam baantte hain; ek global counter par sabko nahi rokte.
 29. **Why keep audit events?** Mutable job rows show current truth; append-only events explain how it got there and support debugging/operator review. **Hinglish:** current status alag; pehle kya-kya hua uska timeline alag.
 30. **What are the biggest production gaps?** Provider contract proof, auth/tenant authorization, lease renewal, load testing, alerting, retention, deployment, and secure operator workflows. The local mock proves mechanics, not production readiness. **Hinglish:** demo mechanics sikhata hai; production se pehle identity, load aur provider proof chahiye.
+# Phase 6 — security and webhook interview questions
+
+For each item, first answer in English, then use the Hinglish prompt to check your intuition. Project-specific answers describe current local behavior only.
+
+1. **Authentication vs authorization?** Authentication verifies a credential and constructs identity; authorization checks that identity's permission. *Gate pe ID, room par badge.*
+2. **401 vs 403?** 401 means identity is absent or invalid; 403 means identity is valid but lacks the required scope. *Pehle identity, phir permission.*
+3. **Why API keys for ERP clients?** They are simple machine credentials with tenant binding, expiry, revocation and scopes. *Server-to-server client ko user login session nahi chahiye.*
+4. **How are keys stored?** InvoiceGuard stores SHA-256 digest and indexed nonsecret prefix; raw key is shown once. *Secret ko baad mein dekhna possible nahi.*
+5. **Why SHA-256 for API keys but not passwords?** Random key entropy is high; a human password is guessable and needs a slow memory-hard KDF. *Random 256-bit key vs chhota human password.*
+6. **Why constant-time comparison?** It reduces timing leakage while checking secrets/signatures. *Match kitne characters hue, response time se guess karna mushkil hota hai.*
+7. **What is a scope?** A named permission checked by the backend per route. *Key valid hone se har action allowed nahi hota.*
+8. **API key vs JWT?** API key is a long-lived client credential with server-side revocation; JWT is a signed claims token with expiry and issuer/audience validation. *JWT automatically authorization nahi karta.*
+9. **Is JWT encrypted?** Usually no: Base64URL encoding plus signature does not hide payload claims. *Encoded text readable hota hai.*
+10. **What is OAuth?** A delegation framework for clients to obtain scoped tokens without sharing a user's password. *Third party ko limited access dena.*
+11. **What is multi-tenancy?** Multiple customer organizations share an app while their records remain isolated. *Same building, alag locked offices.*
+12. **How prevent BOLA?** Check object ownership on every lookup and mutation, not just UUID randomness. *ID guess mushkil hona authorization nahi.*
+13. **How is tenant selected?** From the authenticated key row; request data cannot select it. *Tenant id client se nahi lete.*
+14. **Application isolation vs PostgreSQL RLS?** App adds tenant predicates; RLS enforces row policy in DB too. Current repo uses app predicates only. *Defense in depth future step.*
+15. **Hash vs encryption?** Hash is one-way verification; encryption is reversible with a key. *Key ko verify karna hai, recover nahi.*
+16. **What is HMAC?** A keyed message authentication code that verifies origin under shared-key trust and integrity. *Secret ke saath sealed envelope.*
+17. **HMAC vs digital signature?** HMAC shares one secret; digital signature uses private/public keys and supports public verification. *Shared secret vs asymmetric proof.*
+18. **Why raw-body signing?** It authenticates exact transmitted bytes; parse/reserialize can change byte representation. *Whitespace bhi signature bytes ka hissa.*
+19. **Why isn't HMAC enough for replay defense?** A previously valid signed request remains valid if replayed. Timestamp and unique event ID persistence are separate. *Old envelope par same seal valid rahega.*
+20. **What is a webhook?** Provider initiated HTTP notification after an event. *Provider khud callback karta hai.*
+21. **Webhook vs polling?** Webhook sends updates when available; polling repeatedly asks and consumes request capacity. *Doorbell vs baar-baar darwaza check.*
+22. **What is at-least-once delivery?** A provider retries until acknowledgement, so duplicates are possible. *ACK lost hua toh event phir aa sakta hai.*
+23. **How deduplicate events?** Unique provider/account/event key plus digest comparison; identical retry is acknowledged, changed content is rejected. *Same ticket retry safe, ticket reuse with different order conflict.*
+24. **What is an inbox pattern?** Persist inbound event durably, ACK, then process idempotently. *Received parcel pehle register hota hai.*
+25. **Why ACK after commit?** If DB persistence fails, sender must see failure and retry. *Commit se pehle 2xx data loss kar sakta hai.*
+26. **How handle event ordering?** Use provider sequence/version only when contract guarantees it; otherwise consume latest authoritative state and protect terminal transitions. *Timestamp alone total order nahi.*
+27. **What does mock revision mean?** Synthetic monotonic counter used to test stale events; not claimed as a Marmin field. *Demo mechanism, provider contract nahi.*
+28. **How safely fetch resource_url?** Restrict to fixed host/path, reject redirects, validate TLS; never fetch arbitrary user-supplied URL. *SSRF se internal service hit ho sakti hai.*
+29. **What is SQL injection?** Attacker input changes SQL structure; parameterized ORM expressions keep input as values. *String concat SQL avoid.*
+30. **Does ORM eliminate SQL injection?** No; unsafe raw SQL, dynamic identifiers or string-built filters can remain vulnerable. *ORM tool hai, automatic shield nahi.*
+31. **What is CORS?** Browser policy controlling cross-origin browser requests; it is not API authentication. *curl/browser ke bahar CORS nahi rokti.*
+32. **What is CSRF?** A browser is tricked into sending ambient cookies; explicit API-key header and no cookie sessions change this threat. *Cookie automatically saath jaati hai.*
+33. **What is XSS?** Untrusted content executes script in a browser origin; current API has no HTML UI. *Future frontend needs output encoding/CSP.*
+34. **What is SSRF?** Server is induced to fetch attacker-controlled destinations; current mock is loopback-fixed and redirects disabled. *Server ko internal URL par bhejna.*
+35. **What is a token bucket?** Tokens refill over time and each request consumes one; excess receives 429. Current limits are per process. *Local bucket multiple replicas mein shared nahi.*
+36. **How do you manage secrets?** Keep out of source control/logs, inject via environment/secret manager, scope, expire and rotate. *Leak ho toh revoke/rotate.*
+37. **What is an audit event?** Durable, sanitized record of who changed state and why. *Investigation ke liye timeline.*
+38. **What happens on DB failure during webhook receipt?** No durable event means no successful ACK; provider can retry. *Fail closed.*
+39. **Marmin vs mock signature?** Marmin docs current use raw-body HMAC-SHA256 Base64 in `X-HMAC-Signature`; mock v1 signs timestamp + event ID + raw body and hex-encodes. *Protocols mix nahi karne.*
+40. **How would you secure an enterprise e-invoicing API?** Threat model, strong machine identity, per-tenant authorization, audited state changes, durable idempotency/inbox, rate controls, secret rotation and provider contract tests. *Har boundary par trust verify.*
+
+Understanding checkpoint is still pending; implementation evidence is not proof of learner mastery.

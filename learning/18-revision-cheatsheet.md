@@ -36,3 +36,15 @@
 - Check `/api/v1/jobs`, `/api/v1/invoices/{id}/events`, `/api/v1/metrics`, `/api/v1/workers/health`.
 - Start processes separately: mock `:8010`, API `:8000`, worker `python -m app.worker`.
 - No Marmin live adapter, auth, HA, lease renewal, or production-scale benchmark.
+# Phase 6 quick revision
+
+- **AuthN:** API key proves machine identity. **AuthZ:** scopes determine allowed action. 401 invalid identity, 403 insufficient scope.
+- **Tenant:** derived server-side from credential; every object query includes tenant ownership.
+- **API key:** random high entropy; one-time visible, SHA-256 digest at rest, expiry/revoke; don't log.
+- **HMAC:** integrity/authenticity under shared secret; raw body must be verified; use constant-time compare.
+- **Replay:** timestamp window limits freshness; unique provider/account/event identity dedupes redelivery; conflicting digest is rejected.
+- **Inbox:** insert commits before acknowledgement; worker processes later in a DB transaction.
+- **Ordering:** mock revisions test stale update guard. Real Marmin docs use latest-state behavior; no mock revision claim.
+- **Limits:** 1 MiB general body, 64 KiB webhook default, pagination max, in-process token buckets (not distributed).
+- **Protocol:** Mock uses timestamp+event ID+raw bytes and hex; Marmin current docs use raw body only, Base64, `X-HMAC-Signature`.
+- **Checkpoint:** no mastery claimed until you explain each concept using our behavior.

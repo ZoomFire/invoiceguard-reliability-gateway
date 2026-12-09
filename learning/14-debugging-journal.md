@@ -43,3 +43,16 @@
 - **Atomic enqueue proof:** a controlled `_new_processing_job` failure raises inside the invoice transaction; PostgreSQL leaves no matching invoice, submission, or idempotency record. The rollback integration test passed.
 - **Live process observation:** a separate `python -m app.worker` process consumed a queued invoice. A second after-accept-timeout run made one provider record and two calls (POST + lookup), then accepted locally. This was the independent mock only.
 - **Bounded worker measurement:** the first benchmark attempt observed a local connection reset while the API was reloading. The helper now retries transport errors with the exact same idempotency key/body. The rerun completed two batches of ten; one worker measured 5.13 jobs/s and two measured 3.60 jobs/s. The small sample includes process startup and is not a capacity claim.
+# Phase 6 — debugging journal
+
+## Test-schema rebuild found a historical downgrade defect
+
+Running the test-only rebuild script first failed while downgrading revision 06: rollback recreated `ck_provider_submissions_status` without the valid `queued` state, while existing test rows had that status. PostgreSQL rejected the constraint and transactional DDL rolled back; no test table was dropped. I corrected the downgrade to preserve `queued` and reran the script successfully on the isolated test DB. This keeps rollback valid without rewriting status data.
+
+## Auth dependency test setup
+
+Adding auth initially caused old tests to return 401, as expected because they had no key. Tests now issue synthetic API keys in fixtures. A route-scope test first returned 503 because injected repository apps did not construct a job repository; composition root now derives its engine/session from the supplied repository so normal dependency wiring still works.
+
+## HMAC raw-byte test
+
+Webhook tests exercise valid HMAC, changed signed content, old timestamp, duplicate delivery and stale revision behavior. Synthetic secret only; never use a real provider key in tests.

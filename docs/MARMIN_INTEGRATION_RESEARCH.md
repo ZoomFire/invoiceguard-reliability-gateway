@@ -29,3 +29,27 @@ Before a real adapter is enabled, provision sandbox access and confirm subscript
 - [Get Peppol status logs](https://docs.ae.marmin.ai/docs/2026-05-07/flow/businesses/sale-documents/sale-invoices/retrieve-peppol-status-log)
 - [Rate limiting](https://docs.ae.marmin.ai/docs/2026-05-07/supporting-resources/rate-limiting)
 - [API changelog](https://docs.ae.marmin.ai/docs/2026-05-07/api-versioning/change-log)
+
+---
+
+## Phase 6 addendum
+
+Research checked against the official Businesses API documentation on 2026-12-09. This is research only: InvoiceGuard has no Marmin credentials, sandbox provisioning, or real-provider calls.
+
+## Verified official contract
+
+- Marmin's current `20260507` docs describe server-to-server authentication: Client ID as HMAC-SHA256 message, Client Secret as HMAC key, Base64 signature in `X-HMAC-Signature`, exchanged for a short-lived JWT used as a Bearer token. API Integration must be enabled/provisioned for the organization. See [auth overview](https://docs.ae.marmin.ai/docs/2026-05-07/flow/businesses/auth/overview) and [token endpoint](https://docs.ae.marmin.ai/docs/2026-05-07/flow/businesses/auth/api-keys).
+- Webhooks cover sales and purchase invoice/credit-note create/update events. Docs describe latest-state events, retry delivery, and a dead-letter queue after maximum retries. See [event list](https://docs.ae.marmin.ai/docs/2026-05-07/integration/webhooks/events) and [delivery behavior](https://docs.ae.marmin.ai/docs/2026-05-07/integration/webhooks/delivery-and-retry-behavior).
+- Current webhook signature is HMAC-SHA256 over the raw request body, Base64 encoded in `X-HMAC-Signature`. Current docs also describe `X-Marmin-Signature` as a same-value alias scheduled to be removed 2026-12-31. Verify the current header and compare using constant-time logic in any adapter. See [signature verification](https://docs.ae.marmin.ai/docs/2026-05-07/integration/webhooks/signature-verification) and [request format](https://docs.ae.marmin.ai/docs/2026-05-07/integration/webhooks/request-format).
+- Documented payload includes `org_id`, `event_type`, `profile_id`, `resource_id`, `resource_url`, `event_timestamp`, and `webhook_event_id`. Docs say fetch the resource URL for latest state. Do not fetch a user-supplied URL without strict host/path allowlisting and redirect protections.
+- Marmin expects HTTP 200 for acknowledged events and retries non-2xx. It asks receivers to acknowledge within 2 seconds and process afterward; slow endpoints can be blocked with events held until restored. See [expected response](https://docs.ae.marmin.ai/docs/2026-05-07/integration/webhooks/expected-response) and [response time/blocking](https://docs.ae.marmin.ai/docs/2026-05-07/integration/webhooks/response-time-and-blocking).
+- The delivery page states that only the latest event per document is retained, older pending events are discarded, and the service guarantees no stale/out-of-order event delivery. The published payload has no sequence/revision field, so consumers should still treat it as a latest-state notification rather than depending on a complete transition log. See [delivery behavior](https://docs.ae.marmin.ai/docs/2026-05-07/integration/webhooks/delivery-and-retry-behavior).
+- The older wiki URL `https://wiki.marmin.ai/en/api-integration` was not readable in the research tool. The versioned developer docs above were readable and used as primary sources.
+
+## Separate concepts
+
+- General practice: authenticate the exact raw bytes, persist an inbox record before acknowledgement, deduplicate deliveries, and process state changes idempotently.
+- InvoiceGuard mock: signature `v1=` + hex HMAC of timestamp, event ID and raw body; explicit mock `revision`; JSON fields and account mapping are synthetic.
+- Unknown: actual account enablement, provisioned secret values, exact sandbox organization, organization-specific subscriptions, and live payloads. Not tested.
+
+The mock route returns 202 on first durable acceptance and 200 on duplicate; a Marmin adapter should follow Marmin's documented 200 behavior. No real integration is claimed.

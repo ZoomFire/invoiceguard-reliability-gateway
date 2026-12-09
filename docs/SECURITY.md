@@ -34,3 +34,54 @@ Authentication and tenant authorization are not implemented. The demo tenant is 
 Local idempotency covers creation of the local invoice and durable job. Fenced worker leases protect local state from stale claimants, but they do not guarantee exactly-once provider submission. A production integration needs authenticated provider requests, provider-specific idempotency support where available, and contract-backed reconciliation for ambiguous timeouts.
 
 Operator recovery routes are available only with `APP_ENV=development` or `test`; they are not production authorization controls. Heartbeats and queue endpoints expose internal operational state and must remain behind authenticated operator access before any public deployment. Error details persisted on jobs are bounded and currently originate from adapter messages; production adapters must redact secrets and personal data before raising errors.
+
+---
+
+## Phase 6 addendum
+
+Phase 6 adds machine API keys, scope authorization, credential-derived tenant filters, signed mock webhooks, payload limits, and process-local rate limiting. This is an engineering MVP, not a penetration-test result, compliance claim, or public-deployment certification.
+
+## Authentication and permissions
+
+- `X-API-Key` credentials are generated from cryptographic randomness. The cleartext is returned once by `python -m scripts.manage_api_key create`; only SHA-256 digest, nonsecret key prefix, tenant, scopes, state and expiry are stored in PostgreSQL.
+- Key checks use a constant-time digest comparison. Keys can be revoked and expire; tenant suspension also disables their use. No public key-management route exists.
+- Authenticated scope checks are server-side. `401` means missing/invalid/expired/revoked identity; `403` means valid identity without the route scope.
+- Tenant ID comes from the API key row. Request body, query and headers cannot select a tenant. Invoice, job, submission, audit and queue metric reads use that tenant.
+- Key issuance/revocation and provider-account mappings use local administrative scripts. Keep owner credentials away from the API process.
+
+## Webhook boundary
+
+The `/api/v1/webhooks/mock-provider` endpoint is intentionally not API-key authenticated; it verifies the independent mock protocol. It checks timestamp skew, signature over exact raw bytes, payload size/schema and configured provider account mapping. HMAC comparison is constant time. Event identity is unique per provider/account, payload digest detects event-ID reuse with altered content, and a durable inbox transaction commits before `202` acknowledgement. Duplicates receive `200` without a second event effect.
+
+Mock signature v1 is `v1=` plus lowercase hex HMAC-SHA256 over `timestamp + "." + event_id + "." + raw_body`. Secret comes from `MOCK_WEBHOOK_SECRET`; no secret is logged. The mock sender and receiver deliberately do not claim to implement Marmin's signature protocol.
+
+## API threat controls
+
+| Threat area | Current control | Remaining concern |
+|---|---|---|
+| Object-level authorization | Tenant predicates on invoice, job, submission, audit and metrics queries | Application enforced; PostgreSQL row-level security not enabled |
+| Authentication/function authorization | Hashed API keys, scopes, expiry/revocation; admin scopes for recovery/worker health | No interactive dashboard/session login |
+| Property assignment/data exposure | Strict Pydantic request models and response schemas | Review any future fields before exposing them |
+| Resource consumption | 1 MiB global body cap; smaller webhook cap; pagination max; per-key and per-provider-account token bucket | Rate buckets are process-local, not shared across API instances |
+| SSRF / unsafe upstream | Mock provider destination is loopback-only, redirects/proxy env disabled; mock callback only loopback | A future live adapter needs fixed configured hosts and egress controls |
+| SQL injection | SQLAlchemy expression queries and bound values | Raw SQL still needs review when introduced |
+| CORS/CSRF/XSS | No browser session or cookie auth and no permissive CORS middleware; explicit API-key header | No frontend security headers/CSP are configured because there is no browser UI |
+| Secrets | `.env` excluded from Git; configuration placeholders only; secrets omitted from logs | Production secret manager/rotation is deployment work |
+
+The 2023 OWASP API Security Top 10 labels are used as an awareness checklist, not as proof of coverage: [official OWASP list](https://api-security.owasp.org/editions/2023/en/0x11-t10/).
+
+## Operations
+
+- `/health` and `/ready` disclose only process/storage status and are public.
+- `GET /api/v1` is public. Invoice/job/submission/audit endpoints require a key and matching tenant scope.
+- `GET /metrics` requires `ops:read` and is tenant-scoped. `GET /workers/health` requires `admin:ops` because heartbeat data is process-wide. Recovery requires `admin:recovery` and remains development/test only.
+- Failure simulation headers only work in local/test mock mode. The provider simulator must bind to loopback; `/v1/webhooks/deliver` is disabled unless explicitly enabled in a local shell.
+- Logs include request ID, route, status and duration; never log authorization headers, raw webhook bodies, signatures or secrets.
+
+## Local controls and test
+
+Run `pytest tests/test_security_webhooks.py -q` for missing/scope auth, digest storage, revocation, tenant boundary, signature tampering, timestamp rejection, deduplication and stale-event protection. The full suite is the compatibility check. No test sends data to Marmin.
+
+## Concepts (Hinglish)
+
+Authentication gate par ID check karna hai; authorization badge ke permissions check karna hai. Tenant ID key ke server-side record se aata hai, isliye client `tenant_id` badal kar doosri company ka invoice nahi dekh sakta. Webhook HMAC ek sealed envelope jaisa hai: raw bytes badlenge toh signature match nahi karega. Inbox row commit hone ke baad hi acknowledgement milta hai; worker baad mein event process karta hai.

@@ -105,3 +105,15 @@ The demo mock process stores provider records in its own SQLite database, indepe
 - **Temporary PostgreSQL outage:** readiness is 503 and create operations cannot commit; callers should retry with the same key once the service is ready. The test suite retains Phase 2 outage handling.
 - **Network timeout:** outcome is ambiguous; use the same key and unchanged payload. The database decides whether the retry creates or replays.
 - **Remote provider timeout:** not solved by this local transaction. Later provider integration needs durable job/outbox state, provider-supported keys where available, and reconciliation.
+
+---
+
+## Phase 6 addendum
+
+Existing Phase 5 reliability remains: invoice + job + idempotency + audit commit atomically; PostgreSQL worker claims are fenced; retry/reconciliation policies treat ambiguous transport differently from verified safe retry; local provider and DB are independent failure domains.
+
+Phase 6 adds an at-least-once webhook receipt model: sender retries may deliver the same event; a provider/account/event unique key and body digest make receiver dedupe durable. Acknowledge only after inbox transaction commit. The worker processes event row and invoice update in one DB transaction with row locks, revision guards and audit. A process crash before commit leaves the inbox event eligible; a crash after commit leaves it processed. This does not promise end-to-end exactly once outside PostgreSQL.
+
+Webhook references that do not yet resolve receive bounded retries and then `failed` status for investigation. Conflicting terminal provider states are failed and audited rather than overwriting confirmed invoice state. A terminal webhook can complete/skip an unstarted invoice submission; a worker with an already claimed lease rechecks terminal state before making outbound HTTP. No real provider resource fetch or Marmin transition is implemented.
+
+API quotas and webhook quotas are in-process token buckets. They protect a single local process but reset on restart and are not globally coordinated. Production deployment needs shared quota storage/gateway controls, alerting, inbox retention policy, provider-specific key rotation and operational review.

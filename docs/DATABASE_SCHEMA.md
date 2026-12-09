@@ -99,3 +99,18 @@ Revisions through `20261209_06` are applied to dev and test. The dev database (w
 ## Phase 5 additions
 
 Revision `20261209_06` is the current additive migration. It adds `invoices.processing_status`, durable `processing_jobs`, append-only `audit_events`, and `worker_heartbeats`; replaces the provider-submission status check to support queued work; and adds indexes for due jobs and expired leases. Invoice business `status` remains `received` while asynchronous `processing_status` evolves independently. Details and operational reasoning are in [queue architecture](QUEUE_ARCHITECTURE.md).
+
+---
+
+## Phase 6 addendum
+
+Migration `20261209_07` adds:
+
+- `api_keys`: tenant FK, unique public lookup prefix, SHA-256 digest, JSON scopes, active/revoked state, created/revoked timestamps and optional expiry. Plaintext never reaches this table.
+- `webhook_integrations`: unique `(provider, provider_account_id)` trusted mapping to tenant.
+- `webhook_events`: normalized fields only, payload SHA-256 digest, provider/account/event uniqueness, state/attempt timestamps and bounded error category. A partial index finds eligible inbox rows. Raw body/signature/secret are not persisted.
+- `invoices.provider_event_revision`: applied mock revision, default zero; guards mock ordering under invoice row locks.
+
+The main invoice queue remains `processing_jobs`, with its established lease, fencing and tenant fields. Webhook inbox state is its own durable worklist because webhook transitions are brief PostgreSQL-only operations; it does not create a redundant general purpose job payload.
+
+Tenant foreign keys are relational integrity. Route-level tenant filters are authorization. Foreign keys alone do not prevent cross-tenant reads; row-level security is not enabled.

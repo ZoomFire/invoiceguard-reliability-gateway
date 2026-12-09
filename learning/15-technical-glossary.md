@@ -84,3 +84,21 @@
 | Transactional outbox | Pattern storing business state and publication intent atomically before a separate relay publishes it. |
 | Visibility timeout | Broker-style period during which a delivered message is hidden from other consumers; our database equivalent is a lease. |
 | Worker | Separate process that claims durable jobs and performs provider I/O. |
+# Phase 6 security vocabulary
+
+- **Authentication:** checking a credential to establish machine identity. Hinglish: “tum kaun ho?”
+- **Authorization:** permission check after identity. “Tum kya kar sakte ho?”
+- **API key digest:** one-way SHA-256 representation used to validate random credential without storing recoverable plaintext.
+- **Scope:** least-privilege permission such as `invoices:read` or `admin:recovery`.
+- **Tenant isolation:** ensure a principal can query only its customer's rows.
+- **HMAC:** keyed integrity/authenticity tag computed over exact bytes.
+- **Raw body:** original HTTP body bytes before parsing; signature input can depend on exact spacing/encoding.
+- **Replay attack:** reuse a valid captured request. Timestamp windows limit freshness; durable unique IDs dedupe retries.
+- **Webhook inbox:** persistent table where signed events wait for background application.
+- **Event digest:** payload hash used to detect event-ID reuse with altered data.
+- **Out-of-order event:** older state notification arrives after newer one; only trusted versions or authoritative state can order them.
+- **Token bucket:** rate limiter that refills capacity continuously and charges tokens per request.
+- **BOLA:** Broken Object Level Authorization; object ID lookup lacks ownership check.
+- **SSRF:** Server-Side Request Forgery; attacker-controlled URL makes server contact unintended network resources.
+- **RLS:** PostgreSQL Row-Level Security; database-enforced row policies (not enabled here).
+- **Least privilege:** give each API key only required tenant and actions.
