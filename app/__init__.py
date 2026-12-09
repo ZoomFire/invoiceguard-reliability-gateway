@@ -1,0 +1,1 @@
+"""InvoiceGuard application package."""

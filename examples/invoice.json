@@ -1,0 +1,16 @@
+{
+  "reference_number": "INV-2026-DEMO-001",
+  "seller": {"name": "Northwind Supplies", "tax_id": "SELLER-DEMO"},
+  "buyer": {"name": "Contoso Retail", "tax_id": "BUYER-DEMO"},
+  "currency": "INR",
+  "issue_date": "2026-12-09",
+  "line_items": [
+    {
+      "description": "Widget",
+      "quantity": "2.000",
+      "unit_price": "50.00",
+      "tax_amount": "18.00"
+    }
+  ],
+  "total_amount": "118.00"
+}
