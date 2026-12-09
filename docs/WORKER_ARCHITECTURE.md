@@ -33,6 +33,8 @@ Create a unique invoice using `examples/invoice.json` and `Idempotency-Key`. The
 
 For ambiguity experiments, send `X-Mock-Scenario: after_accept_timeout` when creating the invoice. The first POST is accepted by the mock but the response is lost. The queue changes to reconciliation; the next worker pass looks up the stable reference and reaches `accepted` without a duplicate provider record. `before_accept_timeout` demonstrates a different timeout where reconciliation finds no record; only the mock's documented strongly consistent lookup allows safe resubmission.
 
+For a bounded local comparison, use `python scripts/benchmark_worker.py`. It creates two batches of ten synthetic invoices, processes one with one worker process and one with two concurrent worker processes, and reports elapsed throughput, end-to-end p50/p95 and mock record/call deltas. It writes only local logs under ignored `.local/`. This small sample is an exercise, not a capacity benchmark.
+
 ## Shutdown and lease behavior
 
 SIGINT/SIGTERM stops polling and records a stopping heartbeat. An in-flight synchronous request completes before graceful shutdown. Abrupt termination leaves a lease and execution stage in PostgreSQL. A later worker recovers the row after lease expiry. Before the external-start marker it can submit again; after that marker it must reconcile first. Fencing rejects stale writes from the previous worker.

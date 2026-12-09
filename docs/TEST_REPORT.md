@@ -95,5 +95,13 @@ These are one-run local smoke measurements on one developer machine with HTTP cl
 - Separate-process live lab used the running API (`127.0.0.1:8000`), mock (`127.0.0.1:8010`), PostgreSQL, and `python -m app.worker`. A new invoice returned `queued`, then became `accepted`; its audit trail was `invoice.queued`, `job.claimed`, `job.external_started`, `invoice.accepted`. Metrics showed one completed job and a healthy worker heartbeat.
 - `after_accept_timeout` live scenario returned to `accepted` through a reconciliation job. The mock recorded one new invoice and two HTTP calls (the original POST and status lookup); the seven audit events show queue, first claim/start, reconciliation scheduling, second claim/start, and acceptance. This is direct local mock evidence only.
 - The mock database already contained prior Phase 4 demo records; the live measurement compared before/after counts and observed a delta of one provider invoice and two calls for the tested ambiguous submission.
-- No external provider call was made. No production throughput or reliability claim is inferred from the single local process demonstration.
+- Bounded worker throughput comparison ran `python scripts/benchmark_worker.py` against local API/mock/PostgreSQL on Windows, Python 3.15.2, AMD Ryzen 7 4800H, 16 GB RAM, PostgreSQL 18.7. Dataset: two batches of ten valid synthetic invoices; synchronous mock success; one worker process for the first batch and two concurrent `--drain` processes for the second. The clock covers worker process startup through exit; latency is job-created to job-completed (including queue wait while the batch is enqueued).
+
+| Worker processes | Jobs | Wall seconds | Jobs/s | End-to-end p50 ms | End-to-end p95 ms | Provider records | Provider HTTP calls |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 10 | 1.949 | 5.13 | 1624.94 | 1763.37 | 10 | 10 |
+| 2 | 10 | 2.781 | 3.60 | 1965.40 | 2172.03 | 10 | 10 |
+
+This single small sample showed two processes slower than one, likely dominated by process/database startup and small-batch overhead. It does not demonstrate a scaling benefit or capacity. Ten samples make p95 descriptive only; p99 was omitted as not meaningful. No retries or duplicate provider records occurred in either batch.
+- No external provider call was made. No production throughput or reliability claim is inferred from these local mock experiments.
 - Not run as a destructive/process-kill exercise: an actual OS-level worker kill mid-HTTP, simultaneous multi-process throughput benchmark, database outage during active worker execution, and 24-hour metric-rate calculation. The underlying lease/fencing and PostgreSQL concurrency transitions are covered by deterministic integration tests, but those tests are not equivalent to every operational chaos experiment.

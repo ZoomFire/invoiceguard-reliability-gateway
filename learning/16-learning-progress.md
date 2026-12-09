@@ -16,4 +16,5 @@ Progress is not mastery. Understanding remains unverified until the learner expl
 - Migration `20261209_06` was applied to development and test databases.
 - Final full suite after queue/worker integration: **47 passed**. Dedicated provider/worker integration suite: **15 passed**.
 - `npx --yes pyright`: **0 errors, 0 warnings** after the final typing fixes.
+- A measured 10-job local comparison recorded one-process and two-process throughput, latency, and mock record counts in `docs/TEST_REPORT.md`; the tiny sample did not show a two-worker speedup.
 - Cross-process local demo and phase-specific live observations are recorded after execution in `docs/TEST_REPORT.md`.
