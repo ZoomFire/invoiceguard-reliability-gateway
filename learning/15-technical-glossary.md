@@ -1,5 +1,21 @@
 # Technical glossary
 
+## Phase 3 concurrency and request reliability
+
+- **Idempotency:** repeating one logical operation yields one durable effect. Hinglish: retry aaye, duplicate invoice na bane.
+- **Idempotency key:** client-generated identifier for retries of one operation; scoped here by tenant + operation.
+- **Request fingerprint:** deterministic SHA-256 digest of normalized request semantics, used to detect key reuse with different data.
+- **Canonicalization:** serialize equivalent input into identical bytes by fixed decimal scales, sorted object keys, and normalized currency/date, while preserving line-item list order.
+- **Race condition:** timing-dependent result from concurrent access to shared state, such as check-before-insert.
+- **Critical section:** shared-state work that needs coordination.
+- **Mutex:** in-process lock; it does not coordinate multiple API processes.
+- **Atomic database constraint:** rule enforced by PostgreSQL as part of a write, e.g. the scoped unique key.
+- **ON CONFLICT:** PostgreSQL insert clause to resolve a unique conflict without a separate check-then-insert window.
+- **Replay:** return the saved invoice for the same scoped key and matching fingerprint; Phase 3 keeps HTTP 201 and sets a replay response header.
+- **TOCTOU:** time-of-check to time-of-use gap in which state changes after checking but before acting.
+- **Exactly-once effect:** desired business result; a local transaction cannot by itself ensure exactly-once delivery to an external provider.
+- **Tombstone:** retained minimal key record that can prevent an old retry from being treated as new after response data expires.
+
 | Term | Beginner definition |
 |---|---|
 | ACID | Transaction properties: atomicity, consistency, isolation, durability. |

@@ -20,8 +20,13 @@ def main() -> None:
     reference = f"INV-CONCURRENT-{uuid4().hex[:12]}"
     payload["reference_number"] = reference
 
-    def submit(_: int) -> int:
-        return httpx.post("http://127.0.0.1:8000/api/v1/invoices", json=payload, timeout=10).status_code
+    def submit(index: int) -> int:
+        return httpx.post(
+            "http://127.0.0.1:8000/api/v1/invoices",
+            json=payload,
+            headers={"Idempotency-Key": f"business-ref-{index}"},
+            timeout=10,
+        ).status_code
 
     with ThreadPoolExecutor(max_workers=12) as executor:
         statuses = list(executor.map(submit, range(12)))

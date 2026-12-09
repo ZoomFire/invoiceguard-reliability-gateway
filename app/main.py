@@ -42,7 +42,10 @@ def create_app(repository: InvoiceRepository | None = None) -> FastAPI:
 
     app = FastAPI(
         title=settings.app_name + " API",
-        description="Independent portfolio API; invoice data is temporary in this phase.",
+        description=(
+            "Independent portfolio API. Invoice creation requires a scoped Idempotency-Key; "
+            "the demo tenant is fixed until authentication is implemented."
+        ),
         version="1.0.0",
         lifespan=lifespan,
     )

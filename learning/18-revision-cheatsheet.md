@@ -10,8 +10,14 @@
 - Request ID links client response and structured access log.
 - Swagger UI: `/docs`; OpenAPI JSON: `/openapi.json`.
 - Invoice + items are one SQLAlchemy transaction; flush is not commit. A failure rolls both rows back.
-- Alembic revisions `20261209_01` and `_02` own the database schema; app startup never calls `create_all()`.
+- Alembic revisions `20261209_01`, `_02`, `_03` own the database schema; app startup never calls `create_all()`.
 - Database checks include unique `(tenant_id, reference_number)`, foreign keys with RESTRICT, and NUMERIC money.
 - Default PostgreSQL isolation is Read Committed; repeatable read keeps a transaction snapshot.
 - Runtime role can DML; separate owner role applies migrations. Dev and test databases have separate URLs.
-- No tenant auth, durable processing jobs, provider adapter, dashboard, or tax compliance yet.
+- POST invoice requires a 1–128 character `Idempotency-Key`; same key + same canonical input replays the saved 201 response.
+- Key scope: `(tenant_id, operation, key)`; request digest is SHA-256 over sorted canonical JSON, normalized decimals, and preserved item ordering.
+- Claim + invoice + items + completed status share one transaction. PostgreSQL unique constraint/`ON CONFLICT` coordinates independent workers/instances.
+- Same key + changed data => 409. Different key + same tenant/reference => separate business unique constraint => 409.
+- No process lock, Redis lock, key expiry, or client-selected tenant. Tenant auth still missing; demo tenant fixed server-side.
+- Local idempotency does not guarantee exactly-once external provider side effects; future outbox/jobs and reconciliation are required.
+- No tenant authentication, durable processing jobs, provider adapter, dashboard, rate limiting, or tax compliance yet.

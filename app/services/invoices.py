@@ -2,15 +2,18 @@
 
 from app.repositories.invoices import InvoiceRecord, InvoiceRepository
 from app.schemas.invoice import InvoiceCreate, InvoiceList, InvoiceRead
+from app.services.idempotency import invoice_request_fingerprint
 
 
 class InvoiceService:
     def __init__(self, repository: InvoiceRepository) -> None:
         self._repository = repository
 
-    def create(self, payload: InvoiceCreate) -> InvoiceRead:
-        record = self._repository.create(payload)
-        return InvoiceRead.model_validate(record)
+    def create_idempotent(self, payload: InvoiceCreate, idempotency_key: str) -> tuple[InvoiceRead, bool]:
+        """Create once for a key or return the original invoice on a replay."""
+        fingerprint = invoice_request_fingerprint(payload)
+        result = self._repository.create_idempotent(payload, idempotency_key, fingerprint)
+        return InvoiceRead.model_validate(result.record), result.replayed
 
     def get(self, invoice_id: str) -> InvoiceRead | None:
         record = self._repository.get(invoice_id)

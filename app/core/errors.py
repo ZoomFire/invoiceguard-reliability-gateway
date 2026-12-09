@@ -11,6 +11,10 @@ class ConflictError(Exception):
         self.message = message
 
 
+class IdempotencyKeyReuseError(ConflictError):
+    """The same scoped idempotency key was already bound to other input."""
+
+
 class DatabaseUnavailableError(Exception):
     """Raised when PostgreSQL cannot serve a required operation."""
 

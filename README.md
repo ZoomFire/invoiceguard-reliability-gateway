@@ -4,7 +4,7 @@ InvoiceGuard is an independent portfolio project: an e-invoicing reliability and
 
 ## Current phase
 
-Phase 2: FastAPI backend with PostgreSQL persistence. See [learning/00-learning-roadmap.md](learning/00-learning-roadmap.md), [learning/04-database-fundamentals.md](learning/04-database-fundamentals.md), and [learning/16-learning-progress.md](learning/16-learning-progress.md).
+Phase 3: PostgreSQL-backed invoice creation with request idempotency and concurrency-safe duplicate prevention. See [learning/05-concurrency-and-idempotency.md](learning/05-concurrency-and-idempotency.md), [docs/RELIABILITY.md](docs/RELIABILITY.md), and [learning/16-learning-progress.md](learning/16-learning-progress.md).
 
 ## Development setup
 
@@ -22,6 +22,13 @@ python -m pytest -q
 ./scripts/start_api.ps1
 ```
 
+To run the local idempotency/concurrency lab against the API and dev database:
+
+```powershell
+python scripts/demo_unsafe_race.py
+python scripts/demo_idempotency.py
+```
+
 Stop the local PostgreSQL process with `./scripts/stop_local_postgres.ps1`. Provider HTTPX and Locust load-testing tools have separate extras.
 
 No database credentials or provider secrets belong in Git. `.env` is ignored; `.env.example` contains placeholders only.
@@ -36,8 +43,8 @@ A modular monolith exposes a FastAPI REST API. PostgreSQL stores invoices, durab
 - `POST /api/v1/invoices`, `GET /api/v1/invoices`, `GET /api/v1/invoices/{invoice_id}`
 - Swagger UI: `/docs`; OpenAPI document: `/openapi.json`
 
-Invoices and line items persist in PostgreSQL. Totals use an explicitly documented demo calculation and do not claim tax or e-invoicing regulatory compliance.
+Invoices, line items, and idempotency results persist in PostgreSQL. Invoice creation requires `Idempotency-Key`; see [docs/API.md](docs/API.md). Totals use an explicitly documented demo calculation and do not claim tax or e-invoicing regulatory compliance.
 
 ## Project status
 
-The API uses PostgreSQL and Alembic migrations. Durable jobs, provider integration, authentication, frontend, containers, and deployment remain future work.
+The API uses PostgreSQL and Alembic migrations. Durable jobs, provider integration, authentication, frontend, containers, and deployment remain future work. Local request idempotency does not guarantee exactly-once work at a future external provider.

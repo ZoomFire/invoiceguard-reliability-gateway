@@ -1,32 +1,36 @@
-# Phase 2 code walkthrough
+# Phase 3 code walkthrough
 
-Line numbers below refer to the current Phase 2 implementation; confirm with `rg -n` after changes.
+Line numbers below refer to the current Phase 3 implementation; confirm with `rg -n` after changes.
 
 Current anchors: app assembly and readiness/errors are in `app/main.py`; routes in `app/api/v1.py`; nested schemas in `app/schemas/invoice.py`; PostgreSQL mappings in `app/db/models.py`; transactions in `app/repositories/invoices.py`; engine/session setup in `app/db/session.py`; Alembic revisions in `alembic/versions/`; database tests in `tests/test_database.py`.
 
 | Responsibility | Source anchor |
 |---|---|
 | App assembly and error envelopes | `app/main.py:27`, `app/main.py:54`, `app/main.py:65`, `app/main.py:68` |
-| Route dependency and invoice handlers | `app/api/v1.py:13`, `app/api/v1.py:30`, `app/api/v1.py:38`, `app/api/v1.py:47` |
+| Route dependency and invoice handlers | `app/api/v1.py:17`, `app/api/v1.py:26`, `app/api/v1.py:37`, `app/api/v1.py:67`, `app/api/v1.py:76` |
 | Invoice fields and total validation | `app/schemas/invoice.py:39`, `app/schemas/invoice.py:66` |
-| Repository contract and SQLAlchemy implementation | `app/repositories/invoices.py:34`, `app/repositories/invoices.py:41`, `app/repositories/invoices.py:71`, `app/repositories/invoices.py:128`, `app/repositories/invoices.py:147` |
-| Use-case layer | `app/services/invoices.py:11` |
+| Repository contract and SQLAlchemy implementation | `app/repositories/invoices.py:42`, `app/repositories/invoices.py:51`, `app/repositories/invoices.py:59`, `app/repositories/invoices.py:124`, `app/repositories/invoices.py:201`, `app/repositories/invoices.py:223` |
+| Use-case layer and fingerprint call | `app/services/invoices.py:8`, `app/services/invoices.py:12` |
+| Canonical JSON and SHA-256 | `app/services/idempotency.py:15`, `app/services/idempotency.py:42` |
 | SQLAlchemy engine/session lifecycle | `app/db/session.py:9`, `app/db/session.py:21` |
-| Typed relational mappings | `app/db/models.py:28`, `app/db/models.py:47`, `app/db/models.py:89` |
-| Database integration tests | `tests/test_database.py:33`, `tests/test_database.py:43`, `tests/test_database.py:80` |
+| Typed relational/idempotency mappings | `app/db/models.py:28`, `app/db/models.py:47`, `app/db/models.py:89`, `app/db/models.py:115` |
+| Idempotency/concurrency tests | `tests/test_idempotency.py:42`, `tests/test_idempotency.py:80`, `tests/test_idempotency.py:158`, `tests/test_idempotency.py:241` |
+| Phase 3 Alembic migration | `alembic/versions/20261209_03_idempotency_records.py:8` |
 | Correlation middleware | `app/core/middleware.py:14` |
 | API tests and client fixture | `tests/test_api.py:10`, `tests/test_api.py:34` |
 
 ## Request journey
 1. `app/main.py` creates the FastAPI application, repository instance, middleware, routes, and error handlers.
 2. `app/core/middleware.py` picks a valid incoming UUID request ID or generates one, then puts it on the response and access log.
-3. `app/api/v1.py` binds HTTP method/path to handlers and obtains InvoiceService via `Depends`.
+3. `app/api/v1.py` validates the required header, binds HTTP method/path, and obtains InvoiceService via `Depends`.
 4. `app/schemas/invoice.py` validates nested request objects, decimal strings, and the computed total.
-5. `app/services/invoices.py` coordinates the use case without knowing FastAPI or the concrete storage class.
-6. `app/repositories/invoices.py` writes the invoice and items in one PostgreSQL transaction. A database unique constraint rejects duplicate tenant/reference pairs, including concurrent requests.
+5. `app/services/idempotency.py` canonicalizes semantic request data and hashes it with SHA-256; item order is preserved.
+6. `app/services/invoices.py` delegates the key and fingerprint to the repository.
+7. `app/repositories/invoices.py` atomically claims `(tenant, operation, key)`, creates invoice/items or reloads the original, and rejects fingerprint/business conflicts.
+8. The route returns the invoice response and sets `Idempotency-Replayed`; it logs request ID/replay state without the key or payload.
 7. `InvoiceRead` serializes the dataclass to the response JSON.
 
-## Phase 2 database request path
+## Phase 2 database request path (foundation)
 
 1. `create_app()` reads `DATABASE_URL`, creates an SQLAlchemy engine/session factory, and injects `SqlAlchemyInvoiceRepository`.
 2. Route validates `InvoiceCreate` and calls `InvoiceService`.
@@ -43,6 +47,17 @@ Current anchors: app assembly and readiness/errors are in `app/main.py`; routes 
 - Alembic owns schema changes. App startup does not call `create_all()`.
 - `InvoiceService` is the use case layer. Routes translate HTTP into service calls; repository translates calls into storage operations.
 - `create_app(repository=...)` allows tests to create isolated app state.
+
+## Phase 3 idempotency transaction path
+
+1. FastAPI requires a 1–128 character ASCII `Idempotency-Key` and validates the invoice body before the handler runs.
+2. Service fingerprints normalized invoice semantics. JSON object keys are sorted, money is rendered to 2 decimals, quantities to 3, dates use ISO form, and line-item ordering stays significant.
+3. Repository begins `SessionFactory.begin()` and executes PostgreSQL `INSERT ... ON CONFLICT DO NOTHING RETURNING id` against `uq_idempotency_tenant_operation_key`.
+4. If the insert claims the key, the repository adds the invoice and items, flushes, then marks the record completed with invoice ID and status 201. Context exit commits all state.
+5. If the key already exists, a matching fingerprint loads the tenant-scoped invoice and returns it as a replay. A different fingerprint raises `IdempotencyKeyReuseError` and maps to HTTP 409.
+6. A different key with the same tenant/reference hits the separate invoice unique constraint. `Session.begin()` rolls back the unsuccessful key claim before the named constraint is mapped to 409.
+
+The claim is uncommitted while work is in progress. A crash before commit rolls everything back; a crash after commit but before the HTTP response is recovered by replay. No raw key or invoice payload is logged. See `docs/RELIABILITY.md` for sequence diagrams, and `docs/SECURITY.md` for the fixed demo-tenant/authentication boundary.
 
 ## Financial rule
 For every line: multiply Decimal quantity by Decimal unit price, round that extension to cents using `ROUND_HALF_UP`, then add the supplied Decimal tax amount. Sum lines and compare against submitted total. It is a documented demo rule, not a tax calculation system.

@@ -30,7 +30,7 @@ File-based JSON can be easy to inspect, but safe concurrent writes, uniqueness, 
 SQL databases organize data in relational tables and use SQL queries/constraints. “NoSQL” is a broad label for different models (document, key-value, graph, wide-column); the right choice depends on access patterns and consistency/integrity needs.
 
 ## InvoiceGuard schema
-See [docs/DATABASE_SCHEMA.md](../docs/DATABASE_SCHEMA.md) for the ER diagram. Current MVP tables: tenants, invoices, invoice_items. One tenant owns many invoices; one invoice has one or more items. Processing jobs, webhook events, audit logs and API keys are documented for future work but not implemented in Phase 2's first schema.
+See [docs/DATABASE_SCHEMA.md](../docs/DATABASE_SCHEMA.md) for the ER diagram. Current MVP tables: tenants, invoices, invoice_items, idempotency_records. One tenant owns many invoices and idempotency records; an invoice has one or more items. Processing jobs, webhook events, audit logs and API keys are documented for future work but not implemented yet.
 
 ## Important SQL categories
 - **DDL:** schema changes: `CREATE`, `ALTER`, `DROP`, `TRUNCATE`. These can be destructive; practice only on disposable data.
@@ -159,7 +159,7 @@ SQLAlchemy compiles the expression into parameterized SQL and binds the values s
 - **Optimistic locking:** check a version/value at write time and reject stale writes. **Pessimistic locking:** lock before changing. Current invoice records are append-only through this API, so neither update strategy is implemented.
 - **Deadlock:** lock-wait cycle; PostgreSQL aborts a victim transaction. Keep transactions short and acquire multiple locks in consistent order.
 - PostgreSQL's default is **Read Committed**. Our actual Repeatable Read demo saw 2 then 2 while another connection committed 3, because the first transaction kept its snapshot. Serializable asks PostgreSQL to reject executions it cannot make equivalent to a serial order; callers must be ready to retry serialization failures.
-- Simultaneous duplicate reference demo sent 12 requests: one 201, eleven 409, and one row persisted. Database uniqueness closes the race; Phase 3 will add idempotency-key response replay.
+- Phase 2 sent 12 requests with one business reference: one 201, eleven 409, and one row persisted. Phase 3 now adds request-key replay in a separate table while retaining that business uniqueness rule; see [learning/05-concurrency-and-idempotency.md](05-concurrency-and-idempotency.md).
 - **Autocommit:** PostgreSQL client mode normally commits each standalone statement automatically when no explicit transaction is open; our SQLAlchemy repository explicitly groups multi-row work.
 - **SAVEPOINT:** lets a caller roll back a failed sub-operation while keeping an outer transaction usable. The current invoice creation does not swallow child-write failures, so it rolls back the entire invoice; savepoints can help future batch ingestion.
 

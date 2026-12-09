@@ -32,17 +32,19 @@ def invoice_payload(reference: str = "INV-DB-001") -> dict:
 
 def test_migration_version_and_tables_exist(database: DatabaseFixture) -> None:
     inspector = inspect(database.owner_engine)
-    assert {"tenants", "invoices", "invoice_items", "alembic_version"}.issubset(
+    assert {"tenants", "invoices", "invoice_items", "idempotency_records", "alembic_version"}.issubset(
         set(inspector.get_table_names())
     )
     with database.owner_engine.connect() as connection:
         revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
-    assert revision == "20261209_02"
+    assert revision == "20261209_03"
 
 
 def test_postgres_persists_invoice_and_related_items(database: DatabaseFixture) -> None:
     with TestClient(create_app(repository=database.repository)) as client:
-        created = client.post("/api/v1/invoices", json=invoice_payload()).json()
+        created = client.post(
+            "/api/v1/invoices", json=invoice_payload(), headers={"Idempotency-Key": "persist-created"}
+        ).json()
         retrieved = client.get(f"/api/v1/invoices/{created['id']}").json()
     assert retrieved["line_items"][0]["description"] == "Widget"
     with database.engine.connect() as connection:
@@ -63,8 +65,12 @@ def test_postgres_persists_invoice_and_related_items(database: DatabaseFixture) 
 
 def test_database_unique_constraint_rejects_duplicate_reference(database: DatabaseFixture) -> None:
     with TestClient(create_app(repository=database.repository)) as client:
-        assert client.post("/api/v1/invoices", json=invoice_payload()).status_code == 201
-        duplicate = client.post("/api/v1/invoices", json=invoice_payload())
+        assert client.post(
+            "/api/v1/invoices", json=invoice_payload(), headers={"Idempotency-Key": "unique-first"}
+        ).status_code == 201
+        duplicate = client.post(
+            "/api/v1/invoices", json=invoice_payload(), headers={"Idempotency-Key": "unique-second"}
+        )
     assert duplicate.status_code == 409
     assert duplicate.json()["error"]["code"] == "conflict"
     with database.owner_engine.connect() as connection:

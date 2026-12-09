@@ -110,3 +110,40 @@ class InvoiceItemModel(Base):
     tax_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     line_total: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     invoice: Mapped[InvoiceModel] = relationship(back_populates="items")
+
+
+class IdempotencyRecordModel(Base):
+    """Durable request claim and stable reference to its creation response."""
+
+    __tablename__ = "idempotency_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "operation", "idempotency_key", name="uq_idempotency_tenant_operation_key"
+        ),
+        CheckConstraint("state IN ('processing', 'completed')", name="ck_idempotency_state"),
+        CheckConstraint(
+            "(state = 'processing' AND invoice_id IS NULL AND response_status IS NULL AND completed_at IS NULL) "
+            "OR (state = 'completed' AND invoice_id IS NOT NULL AND response_status = 201 AND completed_at IS NOT NULL)",
+            name="ck_idempotency_completion_shape",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("tenants.id", name="fk_idempotency_tenant_id_tenants", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    operation: Mapped[str] = mapped_column(String(80), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    invoice_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("invoices.id", name="fk_idempotency_invoice_id_invoices", ondelete="RESTRICT"),
+    )
+    response_status: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -1,6 +1,7 @@
 """HTTP-level tests for the Phase 1 API."""
 
 from collections.abc import Iterator
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 import pytest
@@ -34,6 +35,14 @@ def valid_invoice(reference: str = "INV-TEST-001") -> dict:
     }
 
 
+def post_invoice(client: TestClient, payload: dict, key: str | None = None):
+    return client.post(
+        "/api/v1/invoices",
+        json=payload,
+        headers={"Idempotency-Key": key or f"test-{uuid4()}"},
+    )
+
+
 def test_health_and_readiness(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/ready").json() == {"status": "ready", "storage": "postgresql"}
@@ -44,7 +53,11 @@ def test_api_info(client: TestClient) -> None:
 
 
 def test_create_invoice_returns_201_and_correlation_id(client: TestClient) -> None:
-    response = client.post("/api/v1/invoices", json=valid_invoice(), headers={"X-Request-ID": "bad"})
+    response = client.post(
+        "/api/v1/invoices",
+        json=valid_invoice(),
+        headers={"Idempotency-Key": "test-create", "X-Request-ID": "bad"},
+    )
     assert response.status_code == 201
     assert response.headers["X-Request-ID"]
     body = response.json()
@@ -57,7 +70,7 @@ def test_create_invoice_returns_201_and_correlation_id(client: TestClient) -> No
 def test_missing_required_field_is_standardized_422(client: TestClient) -> None:
     payload = valid_invoice()
     del payload["buyer"]
-    response = client.post("/api/v1/invoices", json=payload)
+    response = post_invoice(client, payload)
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
     assert response.json()["error"]["details"]
@@ -67,7 +80,7 @@ def test_malformed_json_uses_standard_validation_envelope(client: TestClient) ->
     response = client.post(
         "/api/v1/invoices",
         content='{"reference_number":',
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "Idempotency-Key": "test-malformed"},
     )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
@@ -82,13 +95,13 @@ def test_invalid_monetary_or_quantity_values_are_rejected(
 ) -> None:
     payload = valid_invoice()
     payload["line_items"][0][field] = value
-    assert client.post("/api/v1/invoices", json=payload).status_code == 422
+    assert post_invoice(client, payload).status_code == 422
 
 
 def test_total_mismatch_is_rejected(client: TestClient) -> None:
     payload = valid_invoice()
     payload["total_amount"] = "117.99"
-    response = client.post("/api/v1/invoices", json=payload)
+    response = post_invoice(client, payload)
     assert response.status_code == 422
     assert "calculated demo total" in response.json()["error"]["details"][0]["message"]
 
@@ -96,11 +109,11 @@ def test_total_mismatch_is_rejected(client: TestClient) -> None:
 def test_float_money_input_is_rejected(client: TestClient) -> None:
     payload = valid_invoice()
     payload["line_items"][0]["unit_price"] = 50.0
-    assert client.post("/api/v1/invoices", json=payload).status_code == 422
+    assert post_invoice(client, payload).status_code == 422
 
 
 def test_retrieve_existing_and_missing_invoice(client: TestClient) -> None:
-    created = client.post("/api/v1/invoices", json=valid_invoice()).json()
+    created = post_invoice(client, valid_invoice()).json()
     retrieved = client.get(f"/api/v1/invoices/{created['id']}")
     assert retrieved.status_code == 200
     assert retrieved.json()["id"] == created["id"]
@@ -111,8 +124,8 @@ def test_retrieve_existing_and_missing_invoice(client: TestClient) -> None:
 
 
 def test_duplicate_reference_returns_409(client: TestClient) -> None:
-    client.post("/api/v1/invoices", json=valid_invoice())
-    response = client.post("/api/v1/invoices", json=valid_invoice())
+    assert post_invoice(client, valid_invoice(), "business-ref-first").status_code == 201
+    response = post_invoice(client, valid_invoice(), "business-ref-second")
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "conflict"
 
@@ -120,7 +133,7 @@ def test_duplicate_reference_returns_409(client: TestClient) -> None:
 def test_pagination_returns_requested_page(client: TestClient) -> None:
     for index in range(3):
         assert client.post(
-            "/api/v1/invoices", json=valid_invoice(f"INV-PAGE-{index}")
+            "/api/v1/invoices", json=valid_invoice(f"INV-PAGE-{index}"), headers={"Idempotency-Key": f"page-{index}"}
         ).status_code == 201
     response = client.get("/api/v1/invoices?page=2&page_size=2")
     assert response.status_code == 200

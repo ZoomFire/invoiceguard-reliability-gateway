@@ -1,15 +1,17 @@
 """Invoice repository contract and database-mapped result type."""
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Protocol
+from uuid import UUID
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.db.models import InvoiceModel
-from app.core.errors import DatabaseUnavailableError
+from app.core.errors import DatabaseUnavailableError, IdempotencyKeyReuseError
+from app.db.models import DEFAULT_TENANT_ID, IdempotencyRecordModel, InvoiceModel
 from app.schemas.invoice import InvoiceCreate, InvoiceLineCreate, Party
 
 
@@ -27,12 +29,20 @@ class InvoiceRecord:
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class IdempotentInvoiceResult:
+    record: InvoiceRecord
+    replayed: bool
+
+
 class DuplicateInvoiceError(Exception):
     """Raised when the database rejects a duplicate tenant/reference pair."""
 
 
 class InvoiceRepository(Protocol):
-    def create(self, payload: InvoiceCreate) -> InvoiceRecord: ...
+    def create_idempotent(
+        self, payload: InvoiceCreate, idempotency_key: str, fingerprint: str
+    ) -> IdempotentInvoiceResult: ...
     def get(self, invoice_id: str) -> InvoiceRecord | None: ...
     def list(self, offset: int, limit: int) -> tuple[list[InvoiceRecord], int]: ...
     def check_ready(self) -> bool: ...
@@ -68,12 +78,11 @@ class SqlAlchemyInvoiceRepository:
             created_at=invoice.created_at,
         )
 
-    def create(self, payload: InvoiceCreate) -> InvoiceRecord:
+    @staticmethod
+    def _new_invoice(payload: InvoiceCreate, tenant_id: UUID) -> InvoiceModel:
         from decimal import ROUND_HALF_UP
 
-        from sqlalchemy.exc import IntegrityError, OperationalError
-
-        from app.db.models import DEFAULT_TENANT_ID, InvoiceItemModel
+        from app.db.models import InvoiceItemModel
 
         cent = Decimal("0.01")
         items = []
@@ -95,8 +104,8 @@ class SqlAlchemyInvoiceRepository:
             start=Decimal("0.00"),
         )
         tax_total = sum((line.tax_amount for line in payload.line_items), start=Decimal("0.00"))
-        invoice = InvoiceModel(
-            tenant_id=DEFAULT_TENANT_ID,
+        return InvoiceModel(
+            tenant_id=tenant_id,
             reference_number=payload.reference_number,
             seller_name=payload.seller.name,
             seller_tax_id=payload.seller.tax_id,
@@ -111,12 +120,76 @@ class SqlAlchemyInvoiceRepository:
             total_amount=payload.total_amount,
             items=items,
         )
+
+    def create_idempotent(
+        self,
+        payload: InvoiceCreate,
+        idempotency_key: str,
+        fingerprint: str,
+        tenant_id: UUID = DEFAULT_TENANT_ID,
+    ) -> IdempotentInvoiceResult:
+        """Claim a scoped key and persist its invoice atomically.
+
+        PostgreSQL's unique constraint serializes competing INSERT ... ON
+        CONFLICT statements. The claim, invoice, items, and completion update
+        commit together, so a crash cannot leave a durable stuck claim.
+        """
+        from sqlalchemy.exc import IntegrityError, OperationalError
+
+        operation = "invoice.create.v1"
         try:
             with self._session_factory.begin() as session:
+                claim_id = session.execute(
+                    pg_insert(IdempotencyRecordModel)
+                    .values(
+                        tenant_id=tenant_id,
+                        operation=operation,
+                        idempotency_key=idempotency_key,
+                        request_fingerprint=fingerprint,
+                        state="processing",
+                    )
+                    .on_conflict_do_nothing(constraint="uq_idempotency_tenant_operation_key")
+                    .returning(IdempotencyRecordModel.id)
+                ).scalar_one_or_none()
+
+                if claim_id is None:
+                    existing = session.scalar(
+                        select(IdempotencyRecordModel).where(
+                            IdempotencyRecordModel.tenant_id == tenant_id,
+                            IdempotencyRecordModel.operation == operation,
+                            IdempotencyRecordModel.idempotency_key == idempotency_key,
+                        )
+                    )
+                    if existing is None:
+                        raise RuntimeError("Conflicting idempotency record was not visible after conflict resolution.")
+                    if existing.request_fingerprint != fingerprint:
+                        raise IdempotencyKeyReuseError(
+                            "This Idempotency-Key was already used with different invoice data."
+                        )
+                    if existing.state != "completed" or existing.invoice_id is None:
+                        raise RuntimeError("A committed idempotency record is incomplete.")
+                    invoice = session.scalar(
+                        select(InvoiceModel).where(
+                            InvoiceModel.id == existing.invoice_id,
+                            InvoiceModel.tenant_id == tenant_id,
+                        )
+                    )
+                    if invoice is None:
+                        raise RuntimeError("The completed idempotency record has no scoped invoice response.")
+                    return IdempotentInvoiceResult(record=self._to_record(invoice), replayed=True)
+
+                invoice = self._new_invoice(payload, tenant_id)
                 session.add(invoice)
                 session.flush()
-                record = self._to_record(invoice)
-            return record
+                claim = session.get(IdempotencyRecordModel, claim_id)
+                if claim is None:
+                    raise RuntimeError("New idempotency record could not be loaded in its transaction.")
+                claim.invoice_id = invoice.id
+                claim.response_status = 201
+                claim.state = "completed"
+                claim.completed_at = datetime.now(timezone.utc)
+                result = IdempotentInvoiceResult(record=self._to_record(invoice), replayed=False)
+            return result
         except IntegrityError as exc:
             constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
             if constraint == "uq_invoices_tenant_reference":
@@ -131,15 +204,18 @@ class SqlAlchemyInvoiceRepository:
         from sqlalchemy import select
         from sqlalchemy.exc import OperationalError
 
-        from app.db.models import InvoiceModel
-
         try:
             parsed_id = UUID(invoice_id)
         except ValueError:
             return None
         try:
             with self._session_factory() as session:
-                invoice = session.scalar(select(InvoiceModel).where(InvoiceModel.id == parsed_id))
+                invoice = session.scalar(
+                    select(InvoiceModel).where(
+                        InvoiceModel.id == parsed_id,
+                        InvoiceModel.tenant_id == DEFAULT_TENANT_ID,
+                    )
+                )
                 return self._to_record(invoice) if invoice else None
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc

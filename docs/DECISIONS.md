@@ -33,3 +33,13 @@ The list query filters by tenant, orders newest first with a stable UUID tie-bre
 ## Health versus readiness
 
 `/health` says the API process is running and remains independent of PostgreSQL. `/ready` executes `SELECT 1` and returns 503 if PostgreSQL is unavailable. This was verified while stopping and restarting only the local database.
+
+## Phase 3 request idempotency
+
+Use a dedicated `idempotency_records` table with `UNIQUE (tenant_id, operation, idempotency_key)`, a canonical request fingerprint, processing/completed state, response status, and an invoice reference. Do not put client request keys directly into `invoices`: a separate record has clear request lifecycle/scope and can later hold durable operation state without coupling invoice business identity to transport retries. We also rejected an in-memory lock because it cannot coordinate Uvicorn workers or multiple instances, and rejected Redis because PostgreSQL already owns the durable transaction and unique constraint required here.
+
+The claim, invoice, items, and successful-completion fields are written in one transaction using PostgreSQL `INSERT ... ON CONFLICT DO NOTHING`. Replays reference the original invoice instead of storing a duplicate financial response body; this assumes the current invoice response is append-only. The replay keeps HTTP 201 and adds `Idempotency-Replayed: true`. A matching effect with a replay marker is easier for existing clients to handle consistently; the response body/status remain the stored result semantics.
+
+Fingerprint canonicalization normalizes currency, whitespace accepted by schemas, dates, money to two decimals and quantities to three decimals, sorts object keys, and preserves line-item ordering. SHA-256 is used as a deterministic digest; it is neither encryption nor a secret. A mismatch for an already-used key returns 409. The current demo tenant is fixed until authentication exists; tenant is not accepted from request data.
+
+Keys do not expire automatically. Storage grows, but silently reusing an expired key could permit duplicate financial work. Expiry, tombstones and archive policy require a later explicit recovery/retention decision. Provider submissions and exactly-once external effects are outside Phase 3.

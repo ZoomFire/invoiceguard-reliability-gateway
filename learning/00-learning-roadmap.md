@@ -3,6 +3,8 @@
 ## Goal
 Build a reliable e-invoicing gateway while learning the underlying engineering concepts. Implementation progress and demonstrated understanding are tracked separately in [16-learning-progress.md](16-learning-progress.md).
 
+Current work: Phase 3 implementation is complete and verified; the Phase 2 and Phase 3 knowledge checkpoints remain unanswered. Phase 4 has not started and waits for the learner's request.
+
 ## Phases
 
 0. Environment, Internet/networking foundations, HTTP, client-server architecture, Git and repository hygiene.
