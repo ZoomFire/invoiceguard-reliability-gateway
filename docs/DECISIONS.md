@@ -1,0 +1,35 @@
+# Engineering decisions — Phase 2
+
+## PostgreSQL 18.7 for local development
+
+The MVP needs durable relational invoice headers/items, unique and foreign-key constraints, transactions, NUMERIC money, and SQL joins. PostgreSQL meets those needs and has production-like isolation/index behavior. MySQL is also relational and would be viable; SQLite is convenient but does not substitute for PostgreSQL-specific concurrency tests; MongoDB is useful when document flexibility is more important than relational constraints. This is a project-specific choice, not a universal ranking.
+
+The host has no Docker or preinstalled PostgreSQL. We use the EDB Windows binary archive with a pinned SHA-256 from the PostgreSQL Windows download page, unpacked under ignored `.local/`. The server runs as a user process bound only to `127.0.0.1:55432`; no system service, admin installer, or machine-wide PATH/security modification is used. PostgreSQL data lives under `.local/postgres/data`.
+
+## Synchronous SQLAlchemy/Psycopg
+
+Existing route functions are synchronous `def` handlers. FastAPI dispatches these to its worker thread pool, so synchronous Psycopg is consistent and does not block an async handler's event loop. We did not add an async driver plus async session lifecycle to only some of the stack. The engine has a bounded pool and `pool_pre_ping`; each repository method creates/finishes its own session.
+
+## Driver packaging on this host
+
+Windows application control blocked compiled Python extension DLLs from package wheels. SQLAlchemy is installed as its pure-Python build; Psycopg uses its Python implementation with PostgreSQL's local `libpq.dll`. The app adds the local bin directory only to the Python process DLL lookup/PATH before driver use. This does not alter machine settings. A normal server deployment can use a standard platform-appropriate Psycopg package.
+
+## Schema scope and tenant behavior
+
+Phase 2 implements `tenants`, `invoices`, and `invoice_items`, enough for persistent invoice creation/retrieval. A deterministic dev tenant supports the current API contract before tenant authentication exists. Processing jobs, webhook events, audit logs and API keys stay in the ER diagram/documentation until their behavior is implemented in later phases.
+
+## Data integrity and money
+
+UUID primary keys, explicit foreign keys, named unique/check constraints, `ON DELETE RESTRICT`, and `NUMERIC(14,2)`/`NUMERIC(12,3)` protect database state. Invoice reference uniqueness is `(tenant_id, reference_number)` and is race-safe; it is not a complete idempotency-key implementation. Money remains Decimal in Python and exact NUMERIC in PostgreSQL.
+
+## Transactions and migrations
+
+One SQLAlchemy `Session.begin()` unit adds an invoice and all line items; an exception rolls all of it back. Alembic migrations are the only schema creation path; there is no `create_all()` on app startup. The runtime `invoiceguard_app` role is separate from `invoiceguard_owner`, which owns migrations. Dev and test databases have different URLs; tests use only `invoiceguard_test`.
+
+## Index choice
+
+The list query filters by tenant, orders newest first with a stable UUID tie-break, and limits a page. The composite `(tenant_id, created_at DESC, id ASC)` index matches that access path. A 10,000-row disposable test transaction showed a sequential scan + top-N sort before the index and an index scan after; one-run timings are recorded as observations, not a benchmark claim.
+
+## Health versus readiness
+
+`/health` says the API process is running and remains independent of PostgreSQL. `/ready` executes `SELECT 1` and returns 503 if PostgreSQL is unavailable. This was verified while stopping and restarting only the local database.

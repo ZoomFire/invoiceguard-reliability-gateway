@@ -26,7 +26,7 @@ For `POST /api/v1/invoices`, a JSON body becomes Python/Pydantic objects (deseri
 - **Dependency injection:** a function receives a dependency from a framework/provider instead of constructing a concrete dependency itself. `Depends(get_invoice_service)` injects the app-scoped repository through the service.
 - **Middleware:** code that runs around requests and responses. Ours assigns a correlation ID and logs request metadata.
 - **OpenAPI/Swagger UI:** machine-readable API contract and an interactive browser interface generated from FastAPI routes and Pydantic schemas.
-- **Lifespan:** startup/shutdown hooks for shared resources. This MVP logs startup and shutdown; it does not open a database connection yet.
+- **Lifespan:** startup/shutdown hooks for shared resources. This MVP logs startup/shutdown and disposes the PostgreSQL engine on shutdown. Connections open lazily when readiness or an API operation needs one.
 
 ## Why FastAPI here
 FastAPI uses Python type hints and Pydantic validation and generates OpenAPI documentation. Flask is a smaller framework with fewer built-in conventions; Django supplies a broader integrated web stack; Express is a JavaScript/TypeScript server framework. Tradeoff: FastAPI's automatic validation/docs are convenient, while a full production app still needs deliberate security, persistence, monitoring, and operations.
@@ -35,11 +35,12 @@ FastAPI uses Python type hints and Pydantic validation and generates OpenAPI doc
 - `app/api/`: HTTP paths, status codes and dependency wiring.
 - `app/schemas/`: request/response data shape and input validation.
 - `app/services/`: use cases and business decisions, independent of HTTP details.
-- `app/repositories/`: persistence boundary and temporary in-memory implementation.
+- `app/repositories/`: persistence boundary and PostgreSQL implementation.
+- `app/db/`: SQLAlchemy engine, typed mappings, and local libpq lookup configuration.
 - `app/core/`: settings, logging, request context and shared error mapping.
 - `app/main.py`: composition root that assembles the application.
 
-The service has high cohesion because its methods implement invoice use cases. It is loosely coupled to storage through `InvoiceRepository` Protocol. The repository has one responsibility: store/read invoice records. This avoids adding a database dependency before database work is ready.
+The service has high cohesion because its methods implement invoice use cases. It is loosely coupled to storage through `InvoiceRepository` Protocol. The repository owns the SQLAlchemy transaction and translates mapped rows into the API's read model.
 
 ## Synchronous and asynchronous work
 - **Synchronous/blocking:** a call waits and occupies its execution thread until it finishes.
@@ -71,5 +72,8 @@ Observed output: the non-blocking example printed `A: start`, `B: start`, then b
 ## Interview Q&A
 See [13-interview-questions.md](13-interview-questions.md) for 20 questions. Current implementation truth: the API is synchronous at the route/service layer, uses a temporary in-memory repository, has no authentication, and makes no provider calls.
 
+## Current implementation boundary
+Routes remain synchronous `def` functions and FastAPI dispatches them to its thread pool, so synchronous Psycopg/SQLAlchemy operations do not block an async handler's event-loop thread. There is no async database driver. The PostgreSQL engine uses a bounded connection pool and `pool_pre_ping`.
+
 ## Revision summary
-Uvicorn receives HTTP, FastAPI routes and validates it, service code applies rules, repository code stores/reads it, and FastAPI returns a typed response. Async helps when code awaits non-blocking I/O; it does not automatically speed up CPU work.
+Uvicorn receives HTTP, FastAPI routes and validates it, service code applies rules, repository code stores/reads it in PostgreSQL, and FastAPI returns a typed response. Async helps when code awaits non-blocking I/O; it does not automatically speed up CPU work. PostgreSQL persistence now survives API restarts.

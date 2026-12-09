@@ -1,14 +1,17 @@
 """HTTP-level tests for the Phase 1 API."""
 
+from collections.abc import Iterator
+
 from fastapi.testclient import TestClient
 import pytest
 
 from app.main import create_app
+from tests.conftest import DatabaseFixture
 
 
 @pytest.fixture
-def client() -> TestClient:
-    with TestClient(create_app()) as test_client:
+def client(database: DatabaseFixture) -> Iterator[TestClient]:
+    with TestClient(create_app(repository=database.repository)) as test_client:
         yield test_client
 
 
@@ -33,7 +36,7 @@ def valid_invoice(reference: str = "INV-TEST-001") -> dict:
 
 def test_health_and_readiness(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
-    assert client.get("/ready").json() == {"status": "ready", "storage": "temporary_memory"}
+    assert client.get("/ready").json() == {"status": "ready", "storage": "postgresql"}
 
 
 def test_api_info(client: TestClient) -> None:

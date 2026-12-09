@@ -11,13 +11,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1 import router as v1_router
 from app.core.config import get_settings
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import ConflictError, DatabaseUnavailableError, NotFoundError
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.db.session import create_database_engine, create_session_factory
 from app.repositories.invoices import (
     DuplicateInvoiceError,
-    InMemoryInvoiceRepository,
     InvoiceRepository,
+    SqlAlchemyInvoiceRepository,
 )
 
 logger = logging.getLogger("invoiceguard")
@@ -26,11 +27,17 @@ logger = logging.getLogger("invoiceguard")
 def create_app(repository: InvoiceRepository | None = None) -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
+    engine = None
+    if repository is None and settings.database_url:
+        engine = create_database_engine(settings.database_url)
+        repository = SqlAlchemyInvoiceRepository(engine, create_session_factory(engine))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.info("application started", extra={"environment": settings.app_env})
         yield
+        if engine is not None:
+            engine.dispose()
         logger.info("application stopped")
 
     app = FastAPI(
@@ -39,7 +46,8 @@ def create_app(repository: InvoiceRepository | None = None) -> FastAPI:
         version="1.0.0",
         lifespan=lifespan,
     )
-    app.state.invoice_repository = repository or InMemoryInvoiceRepository()
+    app.state.invoice_repository = repository
+    app.state.database_engine = engine
     app.add_middleware(RequestContextMiddleware)
     app.include_router(v1_router)
 
@@ -58,10 +66,11 @@ def create_app(repository: InvoiceRepository | None = None) -> FastAPI:
         return {"status": "ok"}
 
     @app.get("/ready", tags=["system"])
-    def ready(request: Request) -> dict[str, str]:
-        if request.app.state.invoice_repository is None:
+    def ready(request: Request) -> JSONResponse:
+        active_repository: InvoiceRepository | None = request.app.state.invoice_repository
+        if active_repository is None or not active_repository.check_ready():
             return JSONResponse(status_code=503, content={"status": "not_ready"})
-        return {"status": "ready", "storage": "temporary_memory"}
+        return JSONResponse(status_code=status.HTTP_200_OK, content={"status": "ready", "storage": "postgresql"})
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -88,6 +97,13 @@ def create_app(repository: InvoiceRepository | None = None) -> FastAPI:
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
             content=error_body(request, "conflict", message),
+        )
+
+    @app.exception_handler(DatabaseUnavailableError)
+    async def database_unavailable(request: Request, exc: DatabaseUnavailableError) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=error_body(request, "database_unavailable", exc.message),
         )
 
     @app.exception_handler(StarletteHTTPException)

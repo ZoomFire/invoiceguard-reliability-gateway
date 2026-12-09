@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, Query, Request, status
 
-from app.core.errors import NotFoundError
+from app.core.errors import DatabaseUnavailableError, NotFoundError
 from app.repositories.invoices import InvoiceRepository
 from app.schemas.invoice import InvoiceCreate, InvoiceList, InvoiceRead
 from app.services.invoices import InvoiceService
@@ -13,6 +13,8 @@ router = APIRouter(prefix="/api/v1")
 def get_invoice_service(request: Request) -> InvoiceService:
     """Provide the app-scoped repository to a route service."""
     repository: InvoiceRepository = request.app.state.invoice_repository
+    if repository is None:
+        raise DatabaseUnavailableError()
     return InvoiceService(repository)
 
 

@@ -40,14 +40,14 @@ Safe means the request is intended not to change server state. Idempotent means 
 | Code | Meaning | Example |
 |---|---|---|
 | 200 | Request succeeded | Existing invoice retrieved. |
-| 201 | Resource created | Invoice accepted into this API's temporary repository. |
+| 201 | Resource created | Invoice and items committed to PostgreSQL. |
 | 202 | Work accepted but not finished | Future queued provider submission; not used in Phase 1. |
 | 204 | Success with no response body | Future deletion of a draft; not used. |
 | 400 | Request cannot be accepted as a well-formed request | An HTTP server/proxy rejects malformed HTTP framing before the app; this API does not deliberately emit 400. JSON/body validation is mapped to 422 here. |
 | 401 | Authentication is missing or invalid | Future missing/invalid API key; auth not implemented. |
 | 403 | Identity is authenticated but not allowed | Future tenant/user lacks permission; auth not implemented. |
 | 404 | Resource not found | Unknown invoice ID. |
-| 409 | Current state conflicts with operation | Duplicate invoice reference in the temporary repository. |
+| 409 | Current state conflicts with operation | Database unique constraint rejects a duplicate tenant/reference pair. |
 | 422 | Request parsed but fields/business constraints fail | Negative quantity, missing buyer, or mismatched total. |
 | 429 | Client exceeded a rate limit | Future API rate limit; not implemented. |
 | 500 | Unexpected application failure | Unhandled internal error. |
