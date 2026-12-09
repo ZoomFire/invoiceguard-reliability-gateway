@@ -34,3 +34,11 @@
 - **Unsafe check-then-insert reproduction:** two independent transactions synchronized after their SELECT. Both observed zero, then both inserted because the disposable lab table intentionally had no unique constraint. Production code uses PostgreSQL `ON CONFLICT` and a composite unique constraint instead.
 - **Same-key concurrency:** requests through independent Sessions initially all completed with HTTP 201; database inspection proved one invoice/one claim. A later two-process run confirmed the constraint works across separate Uvicorn processes.
 - **Actual high-concurrency run:** one invoice was persisted for each sequential 10, concurrent 10, 50, and 100 request batch. Each batch had one initial response and the rest replayed; no unexpected statuses occurred. Measurements are local smoke data, not capacity guarantees.
+
+## Phase 5 queue and worker findings
+
+- **First worker test run:** the worker path exposed a missing UUID import before any provider request. Added the import and reran the full loopback worker suite.
+- **ORM response serialization:** SQLAlchemy UUID fields did not validate as API `str` fields through `from_attributes`. The submission response now explicitly maps UUIDs to strings at the route boundary.
+- **Lease recovery transaction:** tests showed the recovery transition was persisted as pending but was not selected in the same transaction during the synthetic-time test. Split recovery and claim into two short committed transactions. Concurrent workers remain safe because expired rows are locked with `SKIP LOCKED` and eligible claiming is independently locked.
+- **Atomic enqueue proof:** a controlled `_new_processing_job` failure raises inside the invoice transaction; PostgreSQL leaves no matching invoice, submission, or idempotency record. The rollback integration test passed.
+- **Live process observation:** a separate `python -m app.worker` process consumed a queued invoice. A second after-accept-timeout run made one provider record and two calls (POST + lookup), then accepted locally. This was the independent mock only.

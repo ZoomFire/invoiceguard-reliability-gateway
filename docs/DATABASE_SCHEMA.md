@@ -8,11 +8,12 @@ erDiagram
     INVOICES ||--|{ INVOICE_ITEMS : contains
     TENANTS ||--o{ IDEMPOTENCY_RECORDS : scopes
     INVOICES ||--o{ IDEMPOTENCY_RECORDS : response_reference
-    TENANTS ||--o{ PROCESSING_JOBS : future_scope
-    INVOICES ||--o{ PROCESSING_JOBS : future_scope
+    TENANTS ||--o{ PROCESSING_JOBS : scopes
+    INVOICES ||--o{ PROCESSING_JOBS : processes
     TENANTS ||--o{ API_KEYS : future_scope
-    TENANTS ||--o{ AUDIT_LOGS : future_scope
-    INVOICES ||--o{ AUDIT_LOGS : future_scope
+    TENANTS ||--o{ AUDIT_EVENTS : scopes
+    INVOICES ||--o{ AUDIT_EVENTS : records
+    PROCESSING_JOBS ||--o{ AUDIT_EVENTS : generates
     INVOICES ||--o{ WEBHOOK_EVENTS : future_scope
 
     TENANTS {
@@ -61,7 +62,7 @@ erDiagram
     }
 ```
 
-The MVP implements `tenants`, `invoices`, `invoice_items`, and `idempotency_records`. A deterministic development tenant is created by the migration because tenant authentication is not implemented; the public API uses this tenant without accepting tenant selection. API keys, durable processing jobs, webhook inbox, and audit logs are future tables shown for context only.
+The MVP implements `tenants`, `invoices`, `invoice_items`, `idempotency_records`, `provider_submissions`, `processing_jobs`, `audit_events`, and `worker_heartbeats`. A deterministic development tenant is used because tenant authentication is not implemented. API keys and webhook inbox remain future tables.
 
 ## Design and integrity decisions
 
@@ -93,4 +94,8 @@ Current API has no delete route. Foreign keys use `RESTRICT` rather than cascadi
 - `20261209_02`: replace the initial tenant/created index with the composite index used by the current list query.
 - `20261209_03`: add tenant/operation-scoped idempotency records with state/response-shape checks and invoice/tenant foreign keys.
 
-All three revisions are applied to dev and test. The test database was downgraded/upgraded in Phase 2 through revisions 01 and 02; Phase 3 revision 03 was then applied additively to both databases. The dev database (which contains the live demo invoice) was never downgraded.
+Revisions through `20261209_06` are applied to dev and test. The dev database (which contains demo invoices) was migrated additively.
+
+## Phase 5 additions
+
+Revision `20261209_06` is the current additive migration. It adds `invoices.processing_status`, durable `processing_jobs`, append-only `audit_events`, and `worker_heartbeats`; replaces the provider-submission status check to support queued work; and adds indexes for due jobs and expired leases. Invoice business `status` remains `received` while asynchronous `processing_status` evolves independently. Details and operational reasoning are in [queue architecture](QUEUE_ARCHITECTURE.md).

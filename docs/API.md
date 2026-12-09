@@ -49,19 +49,37 @@ In Postman, use POST to `/api/v1/invoices`, set the `Idempotency-Key` header, se
 
 Money must be represented as JSON strings. Demo total = sum of each `quantity × unit_price` rounded half-up to cents, plus supplied line tax amounts. This does not implement a jurisdiction's tax rules.
 
-Invoice data and idempotency records persist in local PostgreSQL. The API assigns all requests to one seeded development tenant because tenant authentication/selection is not implemented. See [Provider submission demo](#provider-submission-demo) for the explicit Phase 4 mock flow.
+Invoice data, idempotency records, and queued provider work persist in local PostgreSQL. The API assigns all requests to one seeded development tenant because tenant authentication/selection is not implemented. See [asynchronous processing](#phase-5-asynchronous-processing-and-operations).
 
-## Provider submission demo
+## Provider submission demo (Phase 4 behavior, historical)
 
-Provider submission is a separate action. Creating or replaying an invoice never submits it externally.
+Phase 4 submitted inline after an explicit action. Current behavior is asynchronous as described in the Phase 5 section below: invoice creation atomically queues work and only the separate worker submits it.
 
 1. Start the independent mock service in a second terminal: `python -m uvicorn mock_provider.main:app --host 127.0.0.1 --port 8010`.
 2. Start InvoiceGuard with `PROVIDER_MODE=mock` and `MOCK_PROVIDER_BASE_URL=http://127.0.0.1:8010`.
-3. Create an invoice as usual, then submit using `POST /api/v1/invoices/{invoice_id}/provider-submissions`.
-4. Check the persisted result using `GET /api/v1/provider-submissions/{submission_id}`. A status GET queries the mock and stores the normalized latest state.
+3. Create an invoice as usual. A durable job is already queued in the same transaction.
+4. Run `python -m app.worker` in another terminal and check the database-backed result using the submission ID returned by the provider-submissions acknowledgement route. A status GET never calls the mock.
 
 `X-Mock-Scenario` is a local-development test control. Supported values: `success`, `validation`, `before_accept_timeout`, `after_accept_timeout`, `rate_limit`, `unavailable`, `malformed`, and `duplicate`. It is forwarded only to the loopback mock adapter. Do not expose this control in a real provider deployment.
 
-Submission intent is committed in PostgreSQL before the HTTP call. The unique `(invoice_id, provider)` constraint means a repeat API call returns the first result and never automatically repeats a provider POST. A timeout or malformed response is stored as `uncertain`; query status before considering any recovery. The mock's stable external reference deduplicates its own repeated POST if sent directly. `Retry-After` from a simulated 429 is saved and displayed, but this phase does not sleep or retry.
+Submission intent and job are committed in PostgreSQL before any HTTP call. A timeout or malformed response moves to reconciliation by stable external reference. Retry policy and recovery are described in [Retry policy](RETRY_POLICY.md) and [Reconciliation](RECONCILIATION.md).
 
 The mock service owns a separate `.local/mock-provider.sqlite3` file and process. It does not share InvoiceGuard's PostgreSQL transaction. It stores only the demo request fields, call history, and simulated status. The request/response is not a Marmin regulatory payload. Live Marmin mode is disabled; see [Marmin integration research](MARMIN_INTEGRATION_RESEARCH.md).
+
+## Phase 5 asynchronous processing and operations
+
+Current `POST /api/v1/invoices` atomically persists the invoice, provider submission, durable job, idempotency response, and initial audit event. The invoice response starts with `processing_status: queued`; a repeat with the same key returns the same invoice without creating another job.
+
+`POST /api/v1/invoices/{invoice_id}/provider-submissions` returns HTTP 202 while work is active, or HTTP 200 if already terminal, with the existing submission. It does not itself make an HTTP call. `GET /api/v1/provider-submissions/{submission_id}` is a read-only database lookup; it never polls the provider.
+
+| Endpoint | Behavior |
+|---|---|
+| `GET /api/v1/jobs?page=1&page_size=20&status=pending` | Paginated durable jobs |
+| `GET /api/v1/jobs/failed` | Dead-lettered and manual-review jobs |
+| `GET /api/v1/jobs/{job_id}` | Current job state, attempts, lease/fencing metadata and safe error details |
+| `GET /api/v1/invoices/{invoice_id}/events` | Append-only audit events in time order |
+| `POST /api/v1/invoices/{invoice_id}/retry` | Development/test-only state-checked recovery; body `{"action":"retry"}` for dead-lettered safe work or `{"action":"reconcile"}` for manual review |
+| `GET /api/v1/metrics` | Queue counts, ready age and completed-job duration p50/p95 for 24h |
+| `GET /api/v1/workers/health` | Heartbeat age and worker status snapshot |
+
+Run the worker separately with `python -m app.worker`. See [worker local lab](WORKER_ARCHITECTURE.md#local-lab), [queue model](QUEUE_ARCHITECTURE.md), and [state machine](STATE_MACHINE.md). Operator routes are intentionally not production authorization controls.

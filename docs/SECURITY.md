@@ -31,4 +31,6 @@ Authentication and tenant authorization are not implemented. The demo tenant is 
 
 ## External side effects
 
-Local idempotency covers creation of the local invoice record only. The explicit provider path records an intent and one observed result, but it does not guarantee exactly-once provider submission. A production integration needs durable jobs/outbox state, authenticated provider requests, provider-specific idempotency support where available, and reconciliation for ambiguous timeouts.
+Local idempotency covers creation of the local invoice and durable job. Fenced worker leases protect local state from stale claimants, but they do not guarantee exactly-once provider submission. A production integration needs authenticated provider requests, provider-specific idempotency support where available, and contract-backed reconciliation for ambiguous timeouts.
+
+Operator recovery routes are available only with `APP_ENV=development` or `test`; they are not production authorization controls. Heartbeats and queue endpoints expose internal operational state and must remain behind authenticated operator access before any public deployment. Error details persisted on jobs are bounded and currently originate from adapter messages; production adapters must redact secrets and personal data before raising errors.

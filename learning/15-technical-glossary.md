@@ -61,3 +61,26 @@
 | Port | Numbered endpoint for an application service on a host. |
 | TLS | Protocol that protects a network connection and authenticates its peer. |
 | Timeout | A deadline expired before a response arrived; it does not by itself prove whether remote work happened. |
+
+## Phase 5 distributed systems
+
+| Term | Meaning |
+|---|---|
+| Acknowledgement | Confirmation that the receiving component accepted a request/message; HTTP 202 here confirms durable queued work, not provider acceptance. |
+| At-least-once | Work is retried until resolved, so it can execute more than once. |
+| Backpressure | Mechanism to slow intake when downstream work accumulates faster than consumers can process it. |
+| Backoff | Delay before retry, often increasing after repeated failures. |
+| Dead letter | Persisted safe work that exhausted automated attempts and awaits operator attention/recovery. |
+| Distributed system | Independent components coordinate over communication boundaries and can fail separately. |
+| Fencing token | Monotonically increasing claim version that rejects stale worker database writes. |
+| Jitter | Random adjustment to retry delay that spreads workers over time. |
+| Lease | Time-limited ownership of a job; expiry enables recovery after worker loss. |
+| Manual review | State for unresolved ambiguity that automation cannot safely decide. |
+| Message/job | Durable instruction to perform work, stored here as a PostgreSQL row. |
+| Reconciliation | Compare local and provider state by a stable reference to resolve uncertainty. |
+| Retry-After | Provider hint for the earliest allowed retry time; treated as a minimum. |
+| `SKIP LOCKED` | PostgreSQL row-lock option that lets another claimant skip rows already locked. |
+| Temporal decoupling | Producer and consumer do not need to be running at the same moment because work is persisted. |
+| Transactional outbox | Pattern storing business state and publication intent atomically before a separate relay publishes it. |
+| Visibility timeout | Broker-style period during which a delivered message is hidden from other consumers; our database equivalent is a lease. |
+| Worker | Separate process that claims durable jobs and performs provider I/O. |

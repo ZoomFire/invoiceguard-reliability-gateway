@@ -7,5 +7,13 @@
 | 2 — PostgreSQL and database engineering | Implemented and verified: local PostgreSQL 18.7; tenant/invoice/item schema; two Alembic revisions; transactional repository; dev/test role separation; 19 PostgreSQL tests; restart, rollback, outage, query, isolation, concurrency and query-plan demonstrations. | Lessons and 25 database interview answers documented. Phase 2 quiz pending; no mastery claimed. |
 | 3 — Idempotency and concurrency | Implemented and verified: required scoped Idempotency-Key, canonical SHA-256 request fingerprint, PostgreSQL idempotency table, atomic invoice/item/replay transaction, business-reference protection, tenant-scoped reads, 32 PostgreSQL tests, unsafe-race lab, 10/50/100 concurrency measurements, actual server restart replay, and two-process shared-database test. | Phase 2 quiz remains unanswered; Phase 3 checkpoint pending. No understanding/mastery claimed. |
 | 4 — Provider integration and HTTP | Implemented and verified: official Marmin contract research, provider Protocol/HTTPX adapter, independent loopback mock service with separate SQLite persistence, PostgreSQL submission records, explicit submit/status routes, safe timeout uncertainty and status lookup, deterministic provider scenarios, 45 passing tests, and live success/after-accept-timeout demos. Live Marmin calls remain disabled because credentials and compliant request fields are unavailable. | Phase 0–3 checkpoints/quizzes remain unanswered; Phase 4 quiz pending. No understanding/mastery claimed. |
+| 5 — Distributed systems and background workers | Implemented and verified: atomic invoice/job/idempotency/audit transaction, PostgreSQL `SKIP LOCKED` queue, leases/fencing, worker process, bounded retry scheduling with jitter and `Retry-After`, ambiguity reconciliation, dead-letter/manual-review states, operations APIs/heartbeats/metrics, and migration 06. | Phase 0–4 checkpoints remain unanswered; Phase 5 checkpoint pending. No understanding/mastery claimed. |
 
 Progress is not mastery. Understanding remains unverified until the learner explains concepts in the checkpoint.
+
+## Phase 5 verification
+
+- Migration `20261209_06` was applied to development and test databases.
+- Final full suite after queue/worker integration: **47 passed**. Dedicated provider/worker integration suite: **15 passed**.
+- `npx --yes pyright`: **0 errors, 0 warnings** after the final typing fixes.
+- Cross-process local demo and phase-specific live observations are recorded after execution in `docs/TEST_REPORT.md`.

@@ -66,3 +66,17 @@ For every line: multiply Decimal quantity by Decimal unit price, round that exte
 Validation errors return 422 with field locations. Missing invoices return 404. Duplicate reference returns 409. All error bodies include code, message, details, and request ID. Middleware logs method/path/status/duration with the same request ID. Unexpected exception text is not returned to the caller.
 
 Database connectivity is checked by `/ready`, not `/health`. `/health` remains 200 while PostgreSQL is down; `/ready` returns 503. Database operation failures return standardized 503 errors.
+
+## Phase 5 job execution journey
+
+1. `app/api/v1.py:create_invoice` passes request correlation ID, local mock scenario, and configured max attempts to `InvoiceService`.
+2. `app/services/invoices.py:create_idempotent` computes the canonical request fingerprint and calls the repository.
+3. `app/repositories/invoices.py:create_idempotent` uses one `SessionFactory.begin()` for idempotency claim, invoice/items, provider submission, pending job, and initial audit event. An existing completed key replays before creating any new work.
+4. `app/worker.py:InvoiceWorker.run_once` calls `SqlAlchemyJobRepository.claim_next`; claim commits ownership, deadline and fencing token before leaving the repository.
+5. The worker commits `mark_external_started`, then calls the provider adapter outside a DB transaction. Result classification chooses terminal completion, safe scheduled retry, reconciliation, or manual review.
+6. `app/repositories/jobs.py` validates worker ID, claim UUID, fencing token and unexpired lease before any state mutation. A stale owner raises `StaleJobLeaseError`.
+7. Retry scheduling persists `scheduled_at`, never sleeps while holding a DB transaction. `Retry-After` is a lower bound; exponential backoff/jitter spreads later attempts.
+8. Ambiguous response changes job type to `reconcile_submission`. The adapter looks up stable external reference. The local mock's strong not-found contract permits safe resubmission; a real provider needs verified contract evidence.
+9. Each transition appends an audit event. `GET /api/v1/invoices/{id}/events`, `/api/v1/jobs`, `/api/v1/metrics`, and `/api/v1/workers/health` expose persisted state.
+
+**Hinglish:** pehle transaction me invoice aur job dono pakke; phir worker chhota claim leta; database transaction band karke provider call karta; jawab safe ho to complete, doubt ho to pehle lookup. Purana worker token se reject hota hai. Actual successful local event order: `invoice.queued → job.claimed → job.external_started → invoice.accepted`.

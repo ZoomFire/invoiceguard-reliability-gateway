@@ -20,4 +20,19 @@
 - Same key + changed data => 409. Different key + same tenant/reference => separate business unique constraint => 409.
 - No process lock, Redis lock, key expiry, or client-selected tenant. Tenant auth still missing; demo tenant fixed server-side.
 - Local idempotency does not guarantee exactly-once external provider side effects; future outbox/jobs and reconciliation are required.
-- No tenant authentication, durable processing jobs, provider adapter, dashboard, rate limiting, or tax compliance yet.
+- No tenant authentication, live provider adapter, dashboard, rate limiting, or tax compliance yet.
+
+## Phase 5 distributed systems
+
+- Atomic handoff: one DB transaction writes invoice + items + idempotency + submission + job + audit.
+- API acknowledges local persistence; provider acceptance is a later worker outcome.
+- PostgreSQL queue: claim due row with `FOR UPDATE SKIP LOCKED`; commit before HTTP.
+- Lease bounds ownership. Fencing token prevents stale worker writes; it cannot undo remote calls.
+- At-least-once execution is realistic; arbitrary exactly-once external effects are not guaranteed.
+- Safe retry requires evidence the provider did not accept or a verified provider idempotency contract.
+- Timeout/malformed response = ambiguous → stable-reference reconciliation before any repeat submission.
+- Retry = exponential delay + bounded jitter; persist next `scheduled_at`; `Retry-After` is minimum.
+- Safe retry exhaustion → dead letter. Unresolved ambiguity exhaustion → manual review.
+- Check `/api/v1/jobs`, `/api/v1/invoices/{id}/events`, `/api/v1/metrics`, `/api/v1/workers/health`.
+- Start processes separately: mock `:8010`, API `:8000`, worker `python -m app.worker`.
+- No Marmin live adapter, auth, HA, lease renewal, or production-scale benchmark.
