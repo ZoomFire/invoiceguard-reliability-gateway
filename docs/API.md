@@ -49,4 +49,19 @@ In Postman, use POST to `/api/v1/invoices`, set the `Idempotency-Key` header, se
 
 Money must be represented as JSON strings. Demo total = sum of each `quantity × unit_price` rounded half-up to cents, plus supplied line tax amounts. This does not implement a jurisdiction's tax rules.
 
-Invoice data and idempotency records persist in local PostgreSQL. The API assigns all requests to one seeded development tenant because tenant authentication/selection is not implemented. This portfolio MVP does not yet integrate with an external provider or claim exactly-once external processing.
+Invoice data and idempotency records persist in local PostgreSQL. The API assigns all requests to one seeded development tenant because tenant authentication/selection is not implemented. See [Provider submission demo](#provider-submission-demo) for the explicit Phase 4 mock flow.
+
+## Provider submission demo
+
+Provider submission is a separate action. Creating or replaying an invoice never submits it externally.
+
+1. Start the independent mock service in a second terminal: `python -m uvicorn mock_provider.main:app --host 127.0.0.1 --port 8010`.
+2. Start InvoiceGuard with `PROVIDER_MODE=mock` and `MOCK_PROVIDER_BASE_URL=http://127.0.0.1:8010`.
+3. Create an invoice as usual, then submit using `POST /api/v1/invoices/{invoice_id}/provider-submissions`.
+4. Check the persisted result using `GET /api/v1/provider-submissions/{submission_id}`. A status GET queries the mock and stores the normalized latest state.
+
+`X-Mock-Scenario` is a local-development test control. Supported values: `success`, `validation`, `before_accept_timeout`, `after_accept_timeout`, `rate_limit`, `unavailable`, `malformed`, and `duplicate`. It is forwarded only to the loopback mock adapter. Do not expose this control in a real provider deployment.
+
+Submission intent is committed in PostgreSQL before the HTTP call. The unique `(invoice_id, provider)` constraint means a repeat API call returns the first result and never automatically repeats a provider POST. A timeout or malformed response is stored as `uncertain`; query status before considering any recovery. The mock's stable external reference deduplicates its own repeated POST if sent directly. `Retry-After` from a simulated 429 is saved and displayed, but this phase does not sleep or retry.
+
+The mock service owns a separate `.local/mock-provider.sqlite3` file and process. It does not share InvoiceGuard's PostgreSQL transaction. It stores only the demo request fields, call history, and simulated status. The request/response is not a Marmin regulatory payload. Live Marmin mode is disabled; see [Marmin integration research](MARMIN_INTEGRATION_RESEARCH.md).

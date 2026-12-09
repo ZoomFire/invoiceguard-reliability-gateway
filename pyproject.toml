@@ -22,14 +22,14 @@ provider = ["httpx>=0.28,<1.0"]
 load = ["locust>=2.32,<3.0"]
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "mock_provider*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.pyright]
-include = ["app", "tests", "alembic"]
+include = ["app", "mock_provider", "tests", "alembic"]
 typeCheckingMode = "standard"
 venvPath = "."
 venv = ".venv"

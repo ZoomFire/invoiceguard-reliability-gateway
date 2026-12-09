@@ -12,3 +12,5 @@ dist/
 
 *.egg-info/
 .local/
+__pycache__/
+.ruff_cache/

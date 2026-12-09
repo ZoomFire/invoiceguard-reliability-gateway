@@ -1,17 +1,48 @@
 """Version 1 invoice and system routes."""
 
 import logging
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
+from pydantic import BaseModel, ConfigDict
 
-from app.core.errors import DatabaseUnavailableError, NotFoundError
+from app.core.errors import ConflictError, DatabaseUnavailableError, NotFoundError
+from app.providers.contracts import EInvoiceProvider, ProviderUnavailable
+from app.providers.submissions import ProviderSubmissionRepository, ProviderSubmissionService
 from app.repositories.invoices import InvoiceRepository
 from app.schemas.invoice import InvoiceCreate, InvoiceList, InvoiceRead
 from app.services.invoices import InvoiceService
 
+
+class ProviderSubmissionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    invoice_id: str
+    provider: str
+    external_reference: str
+    provider_invoice_id: str | None
+    status: str
+    error_code: str | None
+    retry_after_seconds: int | None
+    message: str | None
+    correlation_id: str
+    created_at: datetime
+    updated_at: datetime
+
+
+def get_submission_service(request: Request) -> ProviderSubmissionService:
+    repository: ProviderSubmissionRepository | None = request.app.state.provider_submission_repository
+    invoice_repository: InvoiceRepository | None = request.app.state.invoice_repository
+    provider: EInvoiceProvider | None = request.app.state.provider
+    if repository is None or invoice_repository is None or provider is None:
+        raise ProviderUnavailable("Provider integration is disabled.")
+    return ProviderSubmissionService(repository, invoice_repository, provider)
+
 router = APIRouter(prefix="/api/v1")
 logger = logging.getLogger("invoiceguard.api")
+
+
 
 
 def get_invoice_service(request: Request) -> InvoiceService:
@@ -92,3 +123,43 @@ def get_invoice(
     if invoice is None:
         raise NotFoundError("Invoice was not found.")
     return invoice
+
+
+@router.post(
+    "/invoices/{invoice_id}/provider-submissions",
+    response_model=ProviderSubmissionRead,
+    status_code=status.HTTP_202_ACCEPTED,
+    tags=["provider submissions"],
+)
+def submit_invoice_to_provider(
+    invoice_id: str,
+    request: Request,
+    scenario: str | None = Header(default=None, alias="X-Mock-Scenario"),
+    service: ProviderSubmissionService = Depends(get_submission_service),
+) -> ProviderSubmissionRead:
+    allowed = {"success", "validation", "before_accept_timeout", "after_accept_timeout", "rate_limit", "unavailable", "malformed", "duplicate"}
+    if scenario and scenario not in allowed:
+        raise ConflictError("Unknown local mock scenario.")
+    correlation_id = request.state.request_id
+    record, created = service.submit(invoice_id, correlation_id, scenario)
+    if record is None:
+        raise NotFoundError("Invoice was not found.")
+    if not created and record.status == "uncertain":
+        raise ConflictError("Submission outcome is uncertain. Query provider status; it will not be resubmitted automatically.")
+    return ProviderSubmissionRead.model_validate(record)
+
+
+@router.get(
+    "/provider-submissions/{submission_id}",
+    response_model=ProviderSubmissionRead,
+    tags=["provider submissions"],
+)
+def get_provider_submission(
+    submission_id: str,
+    request: Request,
+    service: ProviderSubmissionService = Depends(get_submission_service),
+) -> ProviderSubmissionRead:
+    record = service.refresh(submission_id, request.state.request_id)
+    if record is None:
+        raise NotFoundError("Provider submission was not found.")
+    return ProviderSubmissionRead.model_validate(record)

@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Integer,
     ForeignKey,
     Index,
     Integer,
@@ -147,3 +148,27 @@ class IdempotencyRecordModel(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ProviderSubmissionModel(Base):
+    """One explicit external side effect per invoice and provider."""
+
+    __tablename__ = "provider_submissions"
+    __table_args__ = (
+        UniqueConstraint("invoice_id", "provider", name="uq_provider_submissions_invoice_provider"),
+        UniqueConstraint("provider", "external_reference", name="uq_provider_submissions_external_reference"),
+        CheckConstraint("status IN ('submitting','pending','accepted','rejected','validation_failed','uncertain')", name="ck_provider_submissions_status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    invoice_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), ForeignKey("invoices.id", name="fk_provider_submissions_invoice_id_invoices", ondelete="RESTRICT"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_reference: Mapped[str] = mapped_column(String(200), nullable=False)
+    provider_invoice_id: Mapped[str | None] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    retry_after_seconds: Mapped[int | None] = mapped_column(Integer)
+    message: Mapped[str | None] = mapped_column(String(300))
+    correlation_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())

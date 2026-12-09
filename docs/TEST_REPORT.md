@@ -75,3 +75,13 @@ SELECT count(*) FROM idempotency_records WHERE idempotency_key = :key;
 | 100 | Concurrent | 1 | 99 | 0 | 1 | 99 | 962.52 | 1030.27 | 1238.91 | 1297.40 | 1.665 s | 60.06 req/s |
 
 These are one-run local smoke measurements on one developer machine with HTTP client, Uvicorn and PostgreSQL co-located. Latencies include connection/client scheduling. They do not establish production capacity or scale linearly; database pool, threadpool, CPU, cache, and host load affect results. The measured run committed four invoice rows total, one for each case, with four matching idempotency records.
+
+## Phase 4 provider integration results
+
+- Alembic revisions `20261209_04` (provider submissions) and `20261209_05` (persisted Retry-After) applied to development and test databases.
+- Full PostgreSQL suite: `python -m pytest -q` — **45 passed**.
+- `python -m compileall -q app mock_provider tests scripts/demo_provider_integration.py` and `git diff --check` passed.
+- Pyright was not available in this virtual environment (`No module named pyright`; no `pyright` or `basedpyright` command installed).
+- Independent HTTP integration tests use a temporary SQLite file and a separate loopback Uvicorn server. They cover successful explicit submit, create-key replay without provider calls, after-accept timeout/status recovery, before-accept timeout/no resubmit, malformed response/status recovery, validation, 429 `Retry-After`, 503 outage, and mock external-reference deduplication.
+- Live demo against the running local API and mock: `after_accept_timeout` returned an uncertain outcome, status lookup found `accepted`, and the same-key create replay reported `Idempotency-Replayed: true`. A second live `success` scenario returned accepted; status lookup remained accepted; replay was true.
+- No Marmin sandbox account or credentials were provisioned, and no real-provider request was made.

@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -20,17 +21,36 @@ from app.repositories.invoices import (
     InvoiceRepository,
     SqlAlchemyInvoiceRepository,
 )
+from app.providers.contracts import EInvoiceProvider, ProviderUnavailable
+from app.providers.mock_marmin import MockMarminProvider, create_http_client
+from app.providers.submissions import (
+    ProviderSubmissionRepository,
+    SqlAlchemyProviderSubmissionRepository,
+    SubmissionOutcomeUncertain,
+)
 
 logger = logging.getLogger("invoiceguard")
 
 
-def create_app(repository: InvoiceRepository | None = None) -> FastAPI:
+def create_app(
+    repository: InvoiceRepository | None = None,
+    *,
+    provider: EInvoiceProvider | None = None,
+    submission_repository: ProviderSubmissionRepository | None = None,
+) -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
     engine = None
     if repository is None and settings.database_url:
         engine = create_database_engine(settings.database_url)
         repository = SqlAlchemyInvoiceRepository(engine, create_session_factory(engine))
+    session_factory = create_session_factory(engine) if engine is not None else None
+    http_client = None
+    if provider is None and settings.provider_mode == "mock":
+        http_client = create_http_client(settings.mock_provider_base_url)
+        provider = MockMarminProvider(http_client)
+    if submission_repository is None and engine is not None and session_factory is not None:
+        submission_repository = SqlAlchemyProviderSubmissionRepository(engine, session_factory)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -38,6 +58,8 @@ def create_app(repository: InvoiceRepository | None = None) -> FastAPI:
         yield
         if engine is not None:
             engine.dispose()
+        if http_client is not None:
+            http_client.close()
         logger.info("application stopped")
 
     app = FastAPI(
@@ -51,6 +73,8 @@ def create_app(repository: InvoiceRepository | None = None) -> FastAPI:
     )
     app.state.invoice_repository = repository
     app.state.database_engine = engine
+    app.state.provider = provider
+    app.state.provider_submission_repository = submission_repository
     app.add_middleware(RequestContextMiddleware)
     app.include_router(v1_router)
 
@@ -107,6 +131,23 @@ def create_app(repository: InvoiceRepository | None = None) -> FastAPI:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=error_body(request, "database_unavailable", exc.message),
+        )
+
+    @app.exception_handler(ProviderUnavailable)
+    async def provider_unavailable(request: Request, exc: ProviderUnavailable) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=error_body(request, "provider_unavailable", str(exc)),
+        )
+
+    @app.exception_handler(SubmissionOutcomeUncertain)
+    async def provider_uncertain(request: Request, exc: SubmissionOutcomeUncertain) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            content={
+                **error_body(request, "provider_outcome_uncertain", "Provider may have accepted this invoice; query status before any further action."),
+                "submission": jsonable_encoder(exc.record),
+            },
         )
 
     @app.exception_handler(StarletteHTTPException)

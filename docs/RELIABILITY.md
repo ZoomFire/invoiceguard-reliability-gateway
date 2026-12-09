@@ -4,7 +4,7 @@
 
 A browser double click, mobile reconnect, HTTP client retry, proxy retry, or response timeout can send the same logical operation more than once. The especially ambiguous case is: PostgreSQL commits, then the process/network fails before the client receives HTTP 201. The client cannot know whether the write happened and must retry safely.
 
-An API request is a delivery attempt; an invoice row is persisted state; the business transaction is the invoice submission; a future provider submission is a separate external side effect. Local idempotency makes invoice creation replayable. It does not make an unimplemented provider integration exactly-once.
+An API request is a delivery attempt; an invoice row is persisted state; provider submission is a separate external side effect. Local idempotency makes invoice creation replayable. It does not make a provider integration exactly-once.
 
 ## Unsafe check-then-insert race
 
@@ -86,6 +86,14 @@ Duplicate creations prevented = total attempts minus invoice rows persisted for 
 Observed in one run: sequential 10 attempts created 1/replayed 9 (14.44 req/s); concurrent 10 created 1/replayed 9 (17.63 req/s); concurrent 50 created 1/replayed 49 (53.55 req/s); concurrent 100 created 1/replayed 99 (60.06 req/s). There were zero unexpected HTTP errors and one persisted invoice/key row per case. The full measured latency percentiles and wall times are in `docs/TEST_REPORT.md`; this is a local smoke observation, not a production capacity claim.
 
 **Throughput** is completed HTTP attempts divided by wall time. **Latency** is one request's client-observed round trip; p50 is the nearest-rank median, p95/p99 show the slower tail, and mean can be pulled by outliers. **Unexpected error rate** here counts only statuses outside expected 201/409; a conflict is reported separately. **Database contention** occurs when same-key insertions wait on the unique index entry. A bounded connection pool can queue callers when active DB work exceeds pool capacity; monitor pool wait/timeout and database metrics before making sizing claims.
+
+## Phase 4 provider submission boundary
+
+The caller explicitly POSTs to `/api/v1/invoices/{id}/provider-submissions`. Invoice creation/replay never does this call. PostgreSQL commits one `submitting` row per `(invoice, provider)` before the HTTP request. A unique constraint prevents a second handler from creating a parallel submission. Completed and uncertain attempts are not POSTed again by repeating this endpoint.
+
+HTTP 2xx results normalize to provider states. Validation errors and rate limits are persisted with safe error codes, and a `Retry-After` integer is retained for a 429. Timeout or malformed success response means `uncertain`; `GET /api/v1/provider-submissions/{id}` asks the provider by stable external reference and updates the local state. If the provider has no record, the state stays uncertain. There is no auto retry, durable worker, webhook, or reconciliation loop in this phase.
+
+The demo mock process stores provider records in its own SQLite database, independent of InvoiceGuard's PostgreSQL transaction. Its unique external reference makes the mock's repeated POST return the same record. That is a mock contract, not evidence of Marmin's idempotency behavior. A crash can leave a `submitting` record, which blocks a second POST; the status GET may still reconcile it by stable reference. Automatic stale-submission recovery/leases are future work.
 
 ## System design boundary
 

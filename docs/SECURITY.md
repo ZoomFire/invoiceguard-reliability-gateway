@@ -1,4 +1,4 @@
-# Phase 3 security notes
+# Phase 4 security notes
 
 ## Implemented safeguards
 
@@ -9,6 +9,12 @@
 - Key claims and invoice state share one transaction, preventing a committed claim without its invoice or an invoice without its claim through this route.
 - Fingerprints are SHA-256 equality digests, not encrypted data. They are not used as authentication tokens or authorization proof.
 - No expiry task deletes keys. Expiring a key without understanding late client retries could re-enable duplicate financial records.
+- Provider submission is an explicit route; invoice creation and its replay do not trigger the external side effect.
+- Provider submission IDs are read/updated through the invoice's fixed demo-tenant scope. Mock external references are generated server-side.
+- The HTTPX mock client requires HTTP on loopback, disables redirects and environment proxy inheritance, uses bounded connect/read/pool timeouts, and never uses user invoice fields to choose a destination.
+- The mock's failure scenario header is only meaningful to the local mock adapter. Bind the mock server to `127.0.0.1`; do not expose it to a public network.
+- Logs use an allowlist of metadata. Provider credentials and bodies are not logged. The local mock does not receive or require secrets.
+- Live Marmin mode is not implemented/enabled. Official credentials are not present; no real e-invoice submission occurs.
 
 ## Current trust boundary
 
@@ -25,4 +31,4 @@ Authentication and tenant authorization are not implemented. The demo tenant is 
 
 ## External side effects
 
-Local idempotency covers creation of the local invoice record only. It does not guarantee exactly-once payment or provider submission. Later work needs durable jobs/outbox state, authenticated provider requests, provider-specific idempotency support where available, and reconciliation for ambiguous timeouts.
+Local idempotency covers creation of the local invoice record only. The explicit provider path records an intent and one observed result, but it does not guarantee exactly-once provider submission. A production integration needs durable jobs/outbox state, authenticated provider requests, provider-specific idempotency support where available, and reconciliation for ambiguous timeouts.
