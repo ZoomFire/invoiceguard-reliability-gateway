@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, Protocol
+from typing import Literal, Protocol, cast
 from uuid import uuid4
 
 from sqlalchemy import Engine, select
@@ -15,7 +15,7 @@ from app.db.models import DEFAULT_TENANT_ID, InvoiceModel, ProviderSubmissionMod
 from app.providers.contracts import EInvoiceProvider, InvoiceSubmission, ProviderResult
 from app.repositories.invoices import InvoiceRepository
 
-SubmissionState = Literal["submitting", "pending", "accepted", "rejected", "validation_failed", "uncertain"]
+SubmissionState = Literal["queued", "submitting", "pending", "accepted", "rejected", "validation_failed", "uncertain"]
 
 
 @dataclass(frozen=True)
@@ -51,7 +51,7 @@ class SqlAlchemyProviderSubmissionRepository:
         return ProviderSubmissionRecord(
             id=str(row.id), invoice_id=str(row.invoice_id), provider=row.provider,
             external_reference=row.external_reference, provider_invoice_id=row.provider_invoice_id,
-            status=row.status, error_code=row.error_code,
+            status=cast(SubmissionState, row.status), error_code=row.error_code,
             retry_after_seconds=row.retry_after_seconds, message=row.message,
             correlation_id=row.correlation_id, created_at=row.created_at, updated_at=row.updated_at,
         )

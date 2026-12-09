@@ -4,14 +4,21 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import Engine, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.errors import DatabaseUnavailableError, IdempotencyKeyReuseError
-from app.db.models import DEFAULT_TENANT_ID, IdempotencyRecordModel, InvoiceModel
+from app.db.models import (
+    DEFAULT_TENANT_ID,
+    AuditEventModel,
+    IdempotencyRecordModel,
+    InvoiceModel,
+    ProcessingJobModel,
+    ProviderSubmissionModel,
+)
 from app.schemas.invoice import InvoiceCreate, InvoiceLineCreate, Party
 
 
@@ -26,6 +33,7 @@ class InvoiceRecord:
     line_items: list[InvoiceLineCreate]
     total_amount: Decimal
     status: str
+    processing_status: str
     created_at: datetime
 
 
@@ -41,7 +49,8 @@ class DuplicateInvoiceError(Exception):
 
 class InvoiceRepository(Protocol):
     def create_idempotent(
-        self, payload: InvoiceCreate, idempotency_key: str, fingerprint: str
+        self, payload: InvoiceCreate, idempotency_key: str, fingerprint: str,
+        *, correlation_id: str | None = None, mock_scenario: str | None = None, max_attempts: int = 5,
     ) -> IdempotentInvoiceResult: ...
     def get(self, invoice_id: str) -> InvoiceRecord | None: ...
     def list(self, offset: int, limit: int) -> tuple[list[InvoiceRecord], int]: ...
@@ -75,6 +84,7 @@ class SqlAlchemyInvoiceRepository:
             ],
             total_amount=invoice.total_amount,
             status=invoice.status,
+            processing_status=invoice.processing_status,
             created_at=invoice.created_at,
         )
 
@@ -127,6 +137,10 @@ class SqlAlchemyInvoiceRepository:
         idempotency_key: str,
         fingerprint: str,
         tenant_id: UUID = DEFAULT_TENANT_ID,
+        *,
+        correlation_id: str | None = None,
+        mock_scenario: str | None = None,
+        max_attempts: int = 5,
     ) -> IdempotentInvoiceResult:
         """Claim a scoped key and persist its invoice atomically.
 
@@ -137,6 +151,7 @@ class SqlAlchemyInvoiceRepository:
         from sqlalchemy.exc import IntegrityError, OperationalError
 
         operation = "invoice.create.v1"
+        correlation_id = correlation_id or str(uuid4())
         try:
             with self._session_factory.begin() as session:
                 claim_id = session.execute(
@@ -179,8 +194,44 @@ class SqlAlchemyInvoiceRepository:
                     return IdempotentInvoiceResult(record=self._to_record(invoice), replayed=True)
 
                 invoice = self._new_invoice(payload, tenant_id)
+                invoice.processing_status = "queued"
                 session.add(invoice)
                 session.flush()
+                submission_id = uuid4()
+                submission = ProviderSubmissionModel(
+                    id=submission_id,
+                    invoice_id=invoice.id,
+                    provider="mock_marmin",
+                    external_reference=f"invoiceguard:{invoice.id}",
+                    status="queued",
+                    correlation_id=correlation_id,
+                )
+                session.add(submission)
+                session.flush()
+                job = self._new_processing_job(
+                    tenant_id=tenant_id,
+                    invoice=invoice,
+                    submission=submission,
+                    correlation_id=correlation_id,
+                    mock_scenario=mock_scenario,
+                    max_attempts=max_attempts,
+                )
+                session.add(job)
+                session.flush()
+                session.add(
+                    AuditEventModel(
+                        tenant_id=tenant_id,
+                        invoice_id=invoice.id,
+                        job_id=job.id,
+                        event_type="invoice.queued",
+                        from_state="received",
+                        to_state="queued",
+                        actor_type="api",
+                        actor_id=None,
+                        correlation_id=correlation_id,
+                        details={"job_type": "submit_invoice"},
+                    )
+                )
                 claim = session.get(IdempotencyRecordModel, claim_id)
                 if claim is None:
                     raise RuntimeError("New idempotency record could not be loaded in its transaction.")
@@ -197,6 +248,29 @@ class SqlAlchemyInvoiceRepository:
             raise
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
+
+    @staticmethod
+    def _new_processing_job(
+        *,
+        tenant_id: UUID,
+        invoice: InvoiceModel,
+        submission: ProviderSubmissionModel,
+        correlation_id: str,
+        mock_scenario: str | None,
+        max_attempts: int,
+    ) -> ProcessingJobModel:
+        del correlation_id  # Correlation is persisted on the submission and initial audit event.
+        return ProcessingJobModel(
+            id=uuid4(),
+            tenant_id=tenant_id,
+            invoice_id=invoice.id,
+            provider_submission_id=submission.id,
+            dedupe_key=f"submit-invoice:{invoice.id}",
+            job_type="submit_invoice",
+            status="pending",
+            max_attempts=max_attempts,
+            mock_scenario=mock_scenario,
+        )
 
     def get(self, invoice_id: str) -> InvoiceRecord | None:
         from uuid import UUID

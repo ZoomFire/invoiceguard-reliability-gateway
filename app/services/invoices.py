@@ -9,10 +9,25 @@ class InvoiceService:
     def __init__(self, repository: InvoiceRepository) -> None:
         self._repository = repository
 
-    def create_idempotent(self, payload: InvoiceCreate, idempotency_key: str) -> tuple[InvoiceRead, bool]:
+    def create_idempotent(
+        self,
+        payload: InvoiceCreate,
+        idempotency_key: str,
+        *,
+        correlation_id: str | None = None,
+        mock_scenario: str | None = None,
+        max_attempts: int = 5,
+    ) -> tuple[InvoiceRead, bool]:
         """Create once for a key or return the original invoice on a replay."""
         fingerprint = invoice_request_fingerprint(payload)
-        result = self._repository.create_idempotent(payload, idempotency_key, fingerprint)
+        result = self._repository.create_idempotent(
+            payload,
+            idempotency_key,
+            fingerprint,
+            correlation_id=correlation_id,
+            mock_scenario=mock_scenario,
+            max_attempts=max_attempts,
+        )
         return InvoiceRead.model_validate(result.record), result.replayed
 
     def get(self, invoice_id: str) -> InvoiceRead | None:

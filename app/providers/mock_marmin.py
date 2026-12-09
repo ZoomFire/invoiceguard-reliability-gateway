@@ -2,6 +2,8 @@
 
 import httpx
 from urllib.parse import quote
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 from app.providers.contracts import (
     InvoiceSubmission,
@@ -16,6 +18,8 @@ from app.providers.contracts import (
 
 class MockMarminProvider:
     name = "mock_marmin"
+    # This simulator commits and serves reads from one SQLite database. Its 404 is definitive.
+    not_found_is_definitive = True
 
     def __init__(self, client: httpx.Client) -> None:
         self._client = client
@@ -45,13 +49,17 @@ class MockMarminProvider:
         except httpx.HTTPError as exc:
             raise ProviderUnavailable("Provider is unavailable.") from exc
         if response.status_code == 429:
-            try:
-                delay = max(0, int(response.headers.get("Retry-After", "0")))
-            except ValueError:
-                delay = None
-            raise ProviderError("Provider rate limit was reached.", status_code=429, retry_after_seconds=delay)
+            delay = parse_retry_after(response.headers.get("Retry-After"))
+            raise ProviderError(
+                "Provider rate limit was reached.", status_code=429,
+                retry_after_seconds=delay, safe_to_retry=True, accepted_may_have_occurred=False,
+            )
         if response.status_code == 503:
-            raise ProviderUnavailable("Provider is temporarily unavailable.", status_code=503)
+            # The mock's 503 scenario is injected before it writes a provider record.
+            raise ProviderUnavailable(
+                "Provider is temporarily unavailable.", status_code=503,
+                safe_to_retry=True, accepted_may_have_occurred=False,
+            )
         if response.status_code == 422:
             raise ProviderError("Provider rejected invoice validation.", status_code=422)
         if response.status_code >= 400:
@@ -72,7 +80,7 @@ class MockMarminProvider:
         except httpx.HTTPError as exc:
             raise ProviderUnavailable("Provider is unavailable.") from exc
         if response.status_code == 404:
-            return ProviderResult(self.name, external_reference, None, "uncertain", "Provider has no record.")
+            return ProviderResult(self.name, external_reference, None, "not_found", "Mock has no record.")
         if response.status_code >= 400:
             raise ProviderUnavailable("Provider status lookup failed.", status_code=response.status_code)
         try:
@@ -101,3 +109,22 @@ def create_http_client(base_url: str, *, timeout_seconds: float = 1.0) -> httpx.
         trust_env=False,
         headers={"Accept": "application/json", "User-Agent": "InvoiceGuard-local-demo/1.0"},
     )
+
+
+def parse_retry_after(value: str | None, *, now: datetime | None = None) -> int | None:
+    """Parse Retry-After delta-seconds or HTTP-date into a nonnegative delay."""
+    if value is None:
+        return None
+    stripped = value.strip()
+    if stripped.isdigit():
+        return int(stripped)
+    try:
+        target = parsedate_to_datetime(stripped)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if target.tzinfo is None:
+        target = target.replace(tzinfo=timezone.utc)
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    return max(0, int((target - current).total_seconds() + 0.999))

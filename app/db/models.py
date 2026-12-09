@@ -5,10 +5,11 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    Boolean,
+    BigInteger,
     CheckConstraint,
     Date,
     DateTime,
-    Integer,
     ForeignKey,
     Index,
     Integer,
@@ -18,7 +19,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -53,6 +54,10 @@ class InvoiceModel(Base):
         CheckConstraint("tax_amount >= 0", name="ck_invoices_tax_nonnegative"),
         CheckConstraint("total_amount >= 0", name="ck_invoices_total_nonnegative"),
         CheckConstraint("status IN ('received')", name="ck_invoices_status"),
+        CheckConstraint(
+            "processing_status IN ('received','queued','processing','provider_pending','retry_scheduled','submission_uncertain','reconciling','accepted','rejected','failed','manual_review')",
+            name="ck_invoices_processing_status",
+        ),
         Index("ix_invoices_tenant_created", "tenant_id", text("created_at DESC"), "id"),
     )
 
@@ -75,6 +80,7 @@ class InvoiceModel(Base):
     tax_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'received'"))
+    processing_status: Mapped[str] = mapped_column(String(32), nullable=False, server_default=text("'received'"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -157,7 +163,7 @@ class ProviderSubmissionModel(Base):
     __table_args__ = (
         UniqueConstraint("invoice_id", "provider", name="uq_provider_submissions_invoice_provider"),
         UniqueConstraint("provider", "external_reference", name="uq_provider_submissions_external_reference"),
-        CheckConstraint("status IN ('submitting','pending','accepted','rejected','validation_failed','uncertain')", name="ck_provider_submissions_status"),
+        CheckConstraint("status IN ('queued','submitting','pending','accepted','rejected','validation_failed','uncertain')", name="ck_provider_submissions_status"),
     )
 
     id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -172,3 +178,128 @@ class ProviderSubmissionModel(Base):
     correlation_id: Mapped[str] = mapped_column(String(36), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class ProcessingJobModel(Base):
+    """Durable PostgreSQL work item with an expiring, fenced lease."""
+
+    __tablename__ = "processing_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending','processing','retry_scheduled','completed','dead_lettered','manual_review')",
+            name="ck_processing_jobs_status",
+        ),
+        CheckConstraint("job_type IN ('submit_invoice','reconcile_submission')", name="ck_processing_jobs_type"),
+        CheckConstraint("attempt_count >= 0 AND max_attempts > 0", name="ck_processing_jobs_attempts"),
+        CheckConstraint("fencing_token >= 0", name="ck_processing_jobs_fencing_token"),
+        CheckConstraint(
+            "(status = 'processing' AND worker_id IS NOT NULL AND claim_token IS NOT NULL AND lease_expires_at IS NOT NULL) "
+            "OR (status <> 'processing' AND worker_id IS NULL AND claim_token IS NULL AND lease_expires_at IS NULL)",
+            name="ck_processing_jobs_lease_shape",
+        ),
+        UniqueConstraint("tenant_id", "dedupe_key", name="uq_processing_jobs_tenant_dedupe"),
+        Index(
+            "ix_processing_jobs_eligible",
+            "scheduled_at",
+            "created_at",
+            "id",
+            postgresql_where=text("status IN ('pending','retry_scheduled')"),
+        ),
+        Index(
+            "ix_processing_jobs_expired_lease",
+            "lease_expires_at",
+            postgresql_where=text("status = 'processing'"),
+        ),
+        Index("ix_processing_jobs_invoice_created", "invoice_id", "created_at"),
+        Index("ix_processing_jobs_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("tenants.id", name="fk_processing_jobs_tenant_id_tenants", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    invoice_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("invoices.id", name="fk_processing_jobs_invoice_id_invoices", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    provider_submission_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("provider_submissions.id", name="fk_processing_jobs_submission_id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    dedupe_key: Mapped[str] = mapped_column(String(220), nullable=False)
+    job_type: Mapped[str] = mapped_column(String(32), nullable=False, server_default=text("'submit_invoice'"))
+    status: Mapped[str] = mapped_column(String(24), nullable=False, server_default=text("'pending'"))
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("'0'"))
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("'5'"))
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    worker_id: Mapped[str | None] = mapped_column(String(120))
+    claim_token: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    fencing_token: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("'0'"))
+    execution_stage: Mapped[str] = mapped_column(String(32), nullable=False, server_default=text("'not_started'"))
+    mock_scenario: Mapped[str | None] = mapped_column(String(40))
+    last_error_category: Mapped[str | None] = mapped_column(String(48))
+    last_error_details: Mapped[str | None] = mapped_column(String(300))
+    last_provider_status: Mapped[str | None] = mapped_column(String(32))
+    safe_to_retry: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    recovery_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("'0'"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuditEventModel(Base):
+    """Append-only, sanitized invoice/job lifecycle history."""
+
+    __tablename__ = "audit_events"
+    __table_args__ = (
+        Index("ix_audit_events_invoice_time", "invoice_id", "occurred_at", "id"),
+        Index("ix_audit_events_tenant_time", "tenant_id", "occurred_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("tenants.id", name="fk_audit_events_tenant_id_tenants", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    invoice_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("invoices.id", name="fk_audit_events_invoice_id_invoices", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    job_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("processing_jobs.id", name="fk_audit_events_job_id", ondelete="RESTRICT"),
+    )
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    from_state: Mapped[str | None] = mapped_column(String(32))
+    to_state: Mapped[str | None] = mapped_column(String(32))
+    actor_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    actor_id: Mapped[str | None] = mapped_column(String(120))
+    correlation_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    details: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class WorkerHeartbeatModel(Base):
+    """Last observed state for one worker process identity."""
+
+    __tablename__ = "worker_heartbeats"
+    __table_args__ = (
+        CheckConstraint("status IN ('idle','busy','stopping')", name="ck_worker_heartbeats_status"),
+        Index("ix_worker_heartbeats_seen", "last_seen_at"),
+    )
+
+    worker_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    active_job_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("processing_jobs.id", name="fk_worker_heartbeats_job_id", ondelete="SET NULL"),
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

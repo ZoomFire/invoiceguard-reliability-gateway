@@ -2,14 +2,14 @@
 
 import logging
 from datetime import datetime
-from typing import Annotated
+from datetime import timezone
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict
 
 from app.core.errors import ConflictError, DatabaseUnavailableError, NotFoundError
-from app.providers.contracts import EInvoiceProvider, ProviderUnavailable
-from app.providers.submissions import ProviderSubmissionRepository, ProviderSubmissionService
+from app.repositories.jobs import SqlAlchemyJobRepository
 from app.repositories.invoices import InvoiceRepository
 from app.schemas.invoice import InvoiceCreate, InvoiceList, InvoiceRead
 from app.services.invoices import InvoiceService
@@ -27,17 +27,81 @@ class ProviderSubmissionRead(BaseModel):
     retry_after_seconds: int | None
     message: str | None
     correlation_id: str
+    job_id: str | None = None
     created_at: datetime
     updated_at: datetime
 
 
-def get_submission_service(request: Request) -> ProviderSubmissionService:
-    repository: ProviderSubmissionRepository | None = request.app.state.provider_submission_repository
-    invoice_repository: InvoiceRepository | None = request.app.state.invoice_repository
-    provider: EInvoiceProvider | None = request.app.state.provider
-    if repository is None or invoice_repository is None or provider is None:
-        raise ProviderUnavailable("Provider integration is disabled.")
-    return ProviderSubmissionService(repository, invoice_repository, provider)
+class JobRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    invoice_id: str
+    tenant_id: str
+    job_type: str
+    status: str
+    attempt_count: int
+    max_attempts: int
+    scheduled_at: datetime
+    lease_expires_at: datetime | None
+    worker_id: str | None
+    fencing_token: int
+    execution_stage: str
+    last_error_category: str | None
+    last_error_details: str | None
+    last_provider_status: str | None
+    safe_to_retry: bool
+    recovery_count: int
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None
+
+
+class JobListRead(BaseModel):
+    items: list[JobRead]
+    page: int
+    page_size: int
+    total: int
+
+
+class AuditEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    invoice_id: str
+    job_id: str | None
+    event_type: str
+    from_state: str | None
+    to_state: str | None
+    actor_type: str
+    actor_id: str | None
+    correlation_id: str
+    occurred_at: datetime
+    details: dict[str, object]
+
+
+class AuditEventListRead(BaseModel):
+    items: list[AuditEventRead]
+    page: int
+    page_size: int
+    total: int
+
+
+class RecoveryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["retry", "reconcile"]
+
+
+MockScenario = Literal[
+    "success", "validation", "before_accept_timeout", "after_accept_timeout",
+    "rate_limit", "unavailable", "malformed", "duplicate",
+]
+
+
+def get_job_repository(request: Request) -> SqlAlchemyJobRepository:
+    repository: SqlAlchemyJobRepository | None = request.app.state.job_repository
+    if repository is None:
+        raise DatabaseUnavailableError("Job queue is unavailable.")
+    return repository
+
 
 router = APIRouter(prefix="/api/v1")
 logger = logging.getLogger("invoiceguard.api")
@@ -90,9 +154,19 @@ def create_invoice(
             description="Required opaque key (1–128 ASCII letters, digits, dot, underscore, colon, or hyphen).",
         ),
     ],
+    mock_scenario: MockScenario | None = Header(default=None, alias="X-Mock-Scenario"),
     service: InvoiceService = Depends(get_invoice_service),
 ) -> InvoiceRead:
-    invoice, replayed = service.create_idempotent(payload, idempotency_key)
+    settings = request.app.state.settings
+    if mock_scenario is not None and settings.provider_mode != "mock":
+        raise ConflictError("Mock failure scenarios are available only when PROVIDER_MODE=mock.")
+    invoice, replayed = service.create_idempotent(
+        payload,
+        idempotency_key,
+        correlation_id=request.state.request_id,
+        mock_scenario=mock_scenario,
+        max_attempts=settings.worker_max_attempts,
+    )
     response.headers["Idempotency-Replayed"] = "true" if replayed else "false"
     logger.info(
         "invoice creation completed",
@@ -100,6 +174,7 @@ def create_invoice(
             "request_id": getattr(request.state, "request_id", None),
             "operation": "invoice.create.v1",
             "idempotency_replayed": replayed,
+            "processing_status": invoice.processing_status,
         },
     )
     return invoice
@@ -133,20 +208,23 @@ def get_invoice(
 )
 def submit_invoice_to_provider(
     invoice_id: str,
-    request: Request,
-    scenario: str | None = Header(default=None, alias="X-Mock-Scenario"),
-    service: ProviderSubmissionService = Depends(get_submission_service),
+    response: Response,
+    repository: SqlAlchemyJobRepository = Depends(get_job_repository),
 ) -> ProviderSubmissionRead:
-    allowed = {"success", "validation", "before_accept_timeout", "after_accept_timeout", "rate_limit", "unavailable", "malformed", "duplicate"}
-    if scenario and scenario not in allowed:
-        raise ConflictError("Unknown local mock scenario.")
-    correlation_id = request.state.request_id
-    record, created = service.submit(invoice_id, correlation_id, scenario)
-    if record is None:
+    job = repository.get_job_for_invoice(invoice_id)
+    submission = repository.get_provider_submission_for_invoice(invoice_id)
+    if job is None or submission is None:
         raise NotFoundError("Invoice was not found.")
-    if not created and record.status == "uncertain":
-        raise ConflictError("Submission outcome is uncertain. Query provider status; it will not be resubmitted automatically.")
-    return ProviderSubmissionRead.model_validate(record)
+    if job.status in {"completed", "dead_lettered", "manual_review"}:
+        response.status_code = status.HTTP_200_OK
+    return ProviderSubmissionRead(
+        id=str(submission.id), invoice_id=str(submission.invoice_id), provider=submission.provider,
+        external_reference=submission.external_reference, provider_invoice_id=submission.provider_invoice_id,
+        status=submission.status, error_code=submission.error_code,
+        retry_after_seconds=submission.retry_after_seconds, message=submission.message,
+        correlation_id=submission.correlation_id, job_id=str(job.id),
+        created_at=submission.created_at, updated_at=submission.updated_at,
+    )
 
 
 @router.get(
@@ -156,10 +234,115 @@ def submit_invoice_to_provider(
 )
 def get_provider_submission(
     submission_id: str,
-    request: Request,
-    service: ProviderSubmissionService = Depends(get_submission_service),
+    repository: SqlAlchemyJobRepository = Depends(get_job_repository),
 ) -> ProviderSubmissionRead:
-    record = service.refresh(submission_id, request.state.request_id)
-    if record is None:
+    submission = repository.get_provider_submission(submission_id)
+    if submission is None:
         raise NotFoundError("Provider submission was not found.")
-    return ProviderSubmissionRead.model_validate(record)
+    job = repository.get_job_for_invoice(str(submission.invoice_id))
+    return ProviderSubmissionRead(
+        id=str(submission.id), invoice_id=str(submission.invoice_id), provider=submission.provider,
+        external_reference=submission.external_reference, provider_invoice_id=submission.provider_invoice_id,
+        status=submission.status, error_code=submission.error_code,
+        retry_after_seconds=submission.retry_after_seconds, message=submission.message,
+        correlation_id=submission.correlation_id, job_id=str(job.id) if job else None,
+        created_at=submission.created_at, updated_at=submission.updated_at,
+    )
+
+
+@router.get("/jobs/failed", response_model=JobListRead, tags=["jobs"])
+def list_failed_jobs(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    repository: SqlAlchemyJobRepository = Depends(get_job_repository),
+) -> JobListRead:
+    rows, total = repository.list_jobs((page - 1) * page_size, page_size, failed_only=True)
+    return JobListRead(items=[JobRead.model_validate(row) for row in rows], page=page, page_size=page_size, total=total)
+
+
+@router.get("/jobs", response_model=JobListRead, tags=["jobs"])
+def list_jobs(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    status_filter: Literal["pending", "processing", "retry_scheduled", "completed", "dead_lettered", "manual_review"] | None = Query(default=None, alias="status"),
+    repository: SqlAlchemyJobRepository = Depends(get_job_repository),
+) -> JobListRead:
+    rows, total = repository.list_jobs(
+        (page - 1) * page_size, page_size, status_filter=status_filter
+    )
+    return JobListRead(items=[JobRead.model_validate(row) for row in rows], page=page, page_size=page_size, total=total)
+
+
+@router.get("/jobs/{job_id}", response_model=JobRead, tags=["jobs"])
+def get_job(job_id: str, repository: SqlAlchemyJobRepository = Depends(get_job_repository)) -> JobRead:
+    job = repository.get_job(job_id)
+    if job is None:
+        raise NotFoundError("Processing job was not found.")
+    return JobRead.model_validate(job)
+
+
+@router.get("/invoices/{invoice_id}/events", response_model=AuditEventListRead, tags=["audit events"])
+def list_invoice_events(
+    invoice_id: str,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=200),
+    jobs: SqlAlchemyJobRepository = Depends(get_job_repository),
+    invoices: InvoiceService = Depends(get_invoice_service),
+) -> AuditEventListRead:
+    if invoices.get(invoice_id) is None:
+        raise NotFoundError("Invoice was not found.")
+    rows, total = jobs.list_invoice_events(invoice_id, (page - 1) * page_size, page_size)
+    return AuditEventListRead(
+        items=[AuditEventRead.model_validate(row) for row in rows],
+        page=page,
+        page_size=page_size,
+        total=total,
+    )
+
+
+@router.post("/invoices/{invoice_id}/retry", response_model=JobRead, status_code=status.HTTP_202_ACCEPTED, tags=["operations"])
+def request_invoice_recovery(
+    invoice_id: str,
+    payload: RecoveryRequest,
+    request: Request,
+    repository: SqlAlchemyJobRepository = Depends(get_job_repository),
+) -> JobRead:
+    settings = request.app.state.settings
+    if settings.app_env not in {"development", "test"}:
+        raise ConflictError("Manual recovery controls are restricted to local development and test environments.")
+    job = repository.request_recovery(invoice_id, payload.action, request.state.request_id)
+    if job is None:
+        raise NotFoundError("Invoice processing job was not found.")
+    return JobRead.model_validate(job)
+
+
+@router.get("/metrics", tags=["operations"])
+def get_queue_metrics(repository: SqlAlchemyJobRepository = Depends(get_job_repository)) -> dict[str, int | float | None]:
+    """Current queue counts and rolling completed-job latency; no synthetic rates."""
+    return repository.queue_metrics()
+
+
+@router.get("/workers/health", tags=["operations"])
+def get_worker_health(request: Request, repository: SqlAlchemyJobRepository = Depends(get_job_repository)) -> dict[str, object]:
+    now = datetime.now(timezone.utc)
+    threshold = request.app.state.settings.worker_heartbeat_stale_seconds
+    workers = repository.list_workers()
+    items = []
+    for worker in workers:
+        age = max(0.0, (now - worker.last_seen_at).total_seconds())
+        items.append({
+            "worker_id": worker.worker_id,
+            "status": worker.status,
+            "active_job_id": worker.active_job_id,
+            "last_seen_at": worker.last_seen_at,
+            "heartbeat_age_seconds": round(age, 3),
+            "healthy": age <= threshold and worker.status != "stopping",
+        })
+    healthy = sum(1 for item in items if item["healthy"])
+    return {
+        "status": "healthy" if healthy else "no_healthy_workers",
+        "worker_count": len(items),
+        "healthy_worker_count": healthy,
+        "heartbeat_stale_after_seconds": threshold,
+        "items": items,
+    }

@@ -91,6 +91,7 @@ class InvoiceRead(BaseModel):
     line_items: list[InvoiceLineCreate]
     total_amount: Decimal
     status: str
+    processing_status: str
     created_at: datetime
 
 

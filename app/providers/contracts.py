@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-ProviderStatus = Literal["pending", "accepted", "rejected", "validation_failed", "uncertain"]
+ProviderStatus = Literal["pending", "accepted", "rejected", "validation_failed", "uncertain", "not_found"]
 
 
 @dataclass(frozen=True)
@@ -28,10 +28,20 @@ class ProviderResult:
 class ProviderError(Exception):
     """A safe, normalized provider error without response-body leakage."""
 
-    def __init__(self, message: str, *, status_code: int | None = None, retry_after_seconds: int | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        retry_after_seconds: int | None = None,
+        safe_to_retry: bool = False,
+        accepted_may_have_occurred: bool = True,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.retry_after_seconds = retry_after_seconds
+        self.safe_to_retry = safe_to_retry
+        self.accepted_may_have_occurred = accepted_may_have_occurred
 
 
 class ProviderUnavailable(ProviderError):
@@ -50,6 +60,7 @@ class ProviderProtocolError(ProviderError):
 
 class EInvoiceProvider(Protocol):
     name: str
+    not_found_is_definitive: bool
 
     def submit_invoice(
         self, invoice: InvoiceSubmission, *, correlation_id: str, scenario: str | None = None
@@ -63,7 +74,7 @@ def provider_result_from_json(payload: object) -> ProviderResult:
         raise ProviderProtocolError("Provider returned a malformed response.")
     try:
         status = payload["status"]
-        if status not in {"pending", "accepted", "rejected", "validation_failed", "uncertain"}:
+        if status not in {"pending", "accepted", "rejected", "validation_failed", "uncertain", "not_found"}:
             raise ValueError
         provider = payload["provider"]
         external_reference = payload["external_reference"]

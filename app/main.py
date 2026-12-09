@@ -28,6 +28,7 @@ from app.providers.submissions import (
     SqlAlchemyProviderSubmissionRepository,
     SubmissionOutcomeUncertain,
 )
+from app.repositories.jobs import SqlAlchemyJobRepository
 
 logger = logging.getLogger("invoiceguard")
 
@@ -37,6 +38,7 @@ def create_app(
     *,
     provider: EInvoiceProvider | None = None,
     submission_repository: ProviderSubmissionRepository | None = None,
+    job_repository: SqlAlchemyJobRepository | None = None,
 ) -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
@@ -51,6 +53,8 @@ def create_app(
         provider = MockMarminProvider(http_client)
     if submission_repository is None and engine is not None and session_factory is not None:
         submission_repository = SqlAlchemyProviderSubmissionRepository(engine, session_factory)
+    if job_repository is None and engine is not None and session_factory is not None:
+        job_repository = SqlAlchemyJobRepository(engine, session_factory)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -75,6 +79,8 @@ def create_app(
     app.state.database_engine = engine
     app.state.provider = provider
     app.state.provider_submission_repository = submission_repository
+    app.state.job_repository = job_repository
+    app.state.settings = settings
     app.add_middleware(RequestContextMiddleware)
     app.include_router(v1_router)
 
