@@ -2,12 +2,13 @@
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1 import router as v1_router
@@ -178,6 +179,30 @@ def create_app(
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content=error_body(request, "internal_error", "An unexpected error occurred."),
+        )
+
+    web_dist = Path(__file__).resolve().parent.parent / "web" / "dist"
+    if (web_dist / "index.html").is_file():
+        def serve_frontend(
+            request: Request, frontend_path: str = ""
+        ) -> FileResponse | JSONResponse:
+            if frontend_path == "api" or frontend_path.startswith("api/"):
+                return JSONResponse(
+                    status_code=404,
+                    content=error_body(request, "not_found", "Not found."),
+                )
+            root = web_dist.resolve()
+            candidate = (root / frontend_path).resolve()
+            if candidate.is_relative_to(root) and candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(root / "index.html")
+
+        app.add_api_route("/", serve_frontend, methods=["GET"], include_in_schema=False)
+        app.add_api_route(
+            "/{frontend_path:path}",
+            serve_frontend,
+            methods=["GET"],
+            include_in_schema=False,
         )
 
     return app
