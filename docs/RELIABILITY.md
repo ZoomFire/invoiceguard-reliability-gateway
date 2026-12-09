@@ -59,6 +59,8 @@ One PostgreSQL transaction inserts a `processing` claim, inserts the invoice and
 
 The composite database constraint is the synchronization primitive shared by threads, worker processes, and separate API instances using this PostgreSQL database. No process-local lock or Redis lock is required. A separate unique `(tenant_id, reference_number)` business constraint remains in force. Thus two different keys for the same tenant/reference do not bypass business duplicate prevention; the loser receives 409 and its just-created key claim rolls back with its invoice transaction.
 
+This read-after-conflict path assumes PostgreSQL's default **Read Committed** isolation, which the current engine uses. PostgreSQL can detect an `ON CONFLICT DO NOTHING` row from a concurrent transaction that was not visible to that INSERT statement's snapshot; the next SELECT statement receives a fresh snapshot and reads the committed claim. If deployment changes the transaction isolation to Repeatable Read or Serializable, serialization behavior and retries must be reviewed before rollout; this MVP does not have a generic transaction retry loop.
+
 If the same key is reused for different canonical data, the original invoice remains unchanged and the new request gets 409. Matching retries return the original 201 status/body and an `Idempotency-Replayed: true` header. The effect is idempotent even though the replay header differs from the first response.
 
 ## Failure points
