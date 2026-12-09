@@ -51,9 +51,10 @@ class InvoiceRepository(Protocol):
     def create_idempotent(
         self, payload: InvoiceCreate, idempotency_key: str, fingerprint: str,
         *, correlation_id: str | None = None, mock_scenario: str | None = None, max_attempts: int = 5,
+        tenant_id: UUID | None = None,
     ) -> IdempotentInvoiceResult: ...
-    def get(self, invoice_id: str) -> InvoiceRecord | None: ...
-    def list(self, offset: int, limit: int) -> tuple[list[InvoiceRecord], int]: ...
+    def get(self, invoice_id: str, tenant_id: UUID | None = None) -> InvoiceRecord | None: ...
+    def list(self, offset: int, limit: int, tenant_id: UUID | None = None) -> tuple[list[InvoiceRecord], int]: ...
     def check_ready(self) -> bool: ...
 
 
@@ -136,7 +137,7 @@ class SqlAlchemyInvoiceRepository:
         payload: InvoiceCreate,
         idempotency_key: str,
         fingerprint: str,
-        tenant_id: UUID = DEFAULT_TENANT_ID,
+        tenant_id: UUID | None = None,
         *,
         correlation_id: str | None = None,
         mock_scenario: str | None = None,
@@ -151,6 +152,7 @@ class SqlAlchemyInvoiceRepository:
         from sqlalchemy.exc import IntegrityError, OperationalError
 
         operation = "invoice.create.v1"
+        tenant_id = tenant_id or DEFAULT_TENANT_ID
         correlation_id = correlation_id or str(uuid4())
         try:
             with self._session_factory.begin() as session:
@@ -272,11 +274,12 @@ class SqlAlchemyInvoiceRepository:
             mock_scenario=mock_scenario,
         )
 
-    def get(self, invoice_id: str) -> InvoiceRecord | None:
+    def get(self, invoice_id: str, tenant_id: UUID | None = None) -> InvoiceRecord | None:
         from uuid import UUID
 
         from sqlalchemy import select
         from sqlalchemy.exc import OperationalError
+        tenant_id = tenant_id or DEFAULT_TENANT_ID
 
         try:
             parsed_id = UUID(invoice_id)
@@ -287,29 +290,30 @@ class SqlAlchemyInvoiceRepository:
                 invoice = session.scalar(
                     select(InvoiceModel).where(
                         InvoiceModel.id == parsed_id,
-                        InvoiceModel.tenant_id == DEFAULT_TENANT_ID,
+                        InvoiceModel.tenant_id == tenant_id,
                     )
                 )
                 return self._to_record(invoice) if invoice else None
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
 
-    def list(self, offset: int, limit: int) -> tuple[list[InvoiceRecord], int]:
+    def list(self, offset: int, limit: int, tenant_id: UUID | None = None) -> tuple[list[InvoiceRecord], int]:
         from sqlalchemy import func, select
         from sqlalchemy.exc import OperationalError
 
-        from app.db.models import DEFAULT_TENANT_ID, InvoiceModel
+        from app.db.models import InvoiceModel
+        tenant_id = tenant_id or DEFAULT_TENANT_ID
 
         try:
             with self._session_factory() as session:
                 total = session.scalar(
                     select(func.count()).select_from(InvoiceModel).where(
-                        InvoiceModel.tenant_id == DEFAULT_TENANT_ID
+                        InvoiceModel.tenant_id == tenant_id
                     )
                 ) or 0
                 invoices = session.scalars(
                     select(InvoiceModel)
-                    .where(InvoiceModel.tenant_id == DEFAULT_TENANT_ID)
+                    .where(InvoiceModel.tenant_id == tenant_id)
                     .order_by(InvoiceModel.created_at.desc(), InvoiceModel.id)
                     .offset(offset)
                     .limit(limit)

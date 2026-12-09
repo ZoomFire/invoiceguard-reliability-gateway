@@ -11,6 +11,43 @@ from starlette.responses import Response
 logger = logging.getLogger("invoiceguard.http")
 
 
+class RequestSizeLimitMiddleware:
+    """Bound request bodies before JSON parsing, including chunked requests."""
+
+    def __init__(self, app, *, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] == "http.request":
+                body.extend(message.get("body", b""))
+                if len(body) > self.max_bytes:
+                    payload = b'{"error":{"code":"request_too_large","message":"Request body is too large."}}'
+                    await send({"type": "http.response.start", "status": 413, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode("ascii"))]})
+                    await send({"type": "http.response.body", "body": payload})
+                    return
+                if not message.get("more_body", False):
+                    break
+        sent = False
+
+        async def replay_receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": bytes(body), "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+
 class RequestContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         raw_id = request.headers.get("X-Request-ID", "")

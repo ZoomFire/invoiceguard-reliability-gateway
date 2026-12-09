@@ -19,6 +19,7 @@ from app.schemas.invoice import InvoiceCreate
 from app.repositories.invoices import SqlAlchemyInvoiceRepository
 from app.services.idempotency import canonical_invoice_request, invoice_request_fingerprint
 from tests.conftest import DatabaseFixture
+from tests.conftest import auth_headers
 
 
 def invoice_payload(reference: str = "INV-IDEM-001") -> dict:
@@ -40,7 +41,7 @@ def post_invoice(client: TestClient, payload: dict, key: str):
 
 
 def test_same_key_replays_stable_invoice_response(database: DatabaseFixture) -> None:
-    with TestClient(create_app(repository=database.repository)) as client:
+    with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
         first = post_invoice(client, invoice_payload(), "retry-after-timeout")
         second_payload = json.loads(json.dumps(invoice_payload(), sort_keys=True))
         second_payload["currency"] = "INR"
@@ -67,14 +68,14 @@ def test_same_key_replays_stable_invoice_response(database: DatabaseFixture) -> 
 def test_replay_survives_a_new_application_repository(database: DatabaseFixture) -> None:
     settings = get_settings()
     assert settings.test_database_url
-    with TestClient(create_app(repository=database.repository)) as first_app:
+    with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as first_app:
         first = post_invoice(first_app, invoice_payload("INV-APP-RESTART"), "app-restart-key")
     restarted_engine = create_database_engine(settings.test_database_url)
     try:
         restarted_repository = SqlAlchemyInvoiceRepository(
             restarted_engine, create_session_factory(restarted_engine)
         )
-        with TestClient(create_app(repository=restarted_repository)) as second_app:
+        with TestClient(create_app(repository=restarted_repository), headers=auth_headers(database)) as second_app:
             replay = post_invoice(second_app, invoice_payload("INV-APP-RESTART"), "app-restart-key")
         assert replay.status_code == 201
         assert replay.headers["Idempotency-Replayed"] == "true"
@@ -84,7 +85,7 @@ def test_replay_survives_a_new_application_repository(database: DatabaseFixture)
 
 
 def test_same_key_with_different_payload_is_409(database: DatabaseFixture) -> None:
-    with TestClient(create_app(repository=database.repository)) as client:
+    with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
         created = post_invoice(client, invoice_payload(), "fixed-client-key")
         changed = invoice_payload()
         changed["buyer"]["name"] = "Different Buyer"
@@ -99,7 +100,7 @@ def test_same_key_with_different_payload_is_409(database: DatabaseFixture) -> No
 
 
 def test_missing_or_malformed_key_is_rejected(database: DatabaseFixture) -> None:
-    with TestClient(create_app(repository=database.repository)) as client:
+    with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
         missing = client.post("/api/v1/invoices", json=invoice_payload())
         malformed = post_invoice(client, invoice_payload(), "contains spaces")
         oversized = post_invoice(client, invoice_payload(), "k" * 129)
@@ -121,7 +122,7 @@ def test_missing_or_malformed_key_is_rejected(database: DatabaseFixture) -> None
 def test_creation_log_does_not_include_raw_idempotency_key(database: DatabaseFixture) -> None:
     secret_like_key = "private-key-value-987654"
     with patch("app.api.v1.logger.info") as log_info:
-        with TestClient(create_app(repository=database.repository)) as client:
+        with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
             response = post_invoice(client, invoice_payload(), secret_like_key)
     assert response.status_code == 201
     args, kwargs = log_info.call_args
@@ -167,7 +168,7 @@ def test_line_item_order_is_semantically_significant() -> None:
 
 def test_concurrent_same_key_creates_one_invoice_and_replays_other_responses(database: DatabaseFixture) -> None:
     def send(_: int):
-        with TestClient(create_app(repository=database.repository)) as client:
+        with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
             return post_invoice(client, invoice_payload("INV-IDEM-CONCURRENT"), "concurrent-key")
 
     with ThreadPoolExecutor(max_workers=10) as pool:
@@ -186,7 +187,7 @@ def test_same_key_concurrent_different_payloads_have_one_winner(database: Databa
     second_payload = invoice_payload("INV-IDEM-COMPETE-B")
 
     def send(payload: dict):
-        with TestClient(create_app(repository=database.repository)) as client:
+        with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
             return post_invoice(client, payload, "contended-key")
 
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -199,7 +200,7 @@ def test_same_key_concurrent_different_payloads_have_one_winner(database: Databa
 
 
 def test_distinct_keys_and_business_references_are_not_blocked(database: DatabaseFixture) -> None:
-    with TestClient(create_app(repository=database.repository)) as client:
+    with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
         responses = [
             post_invoice(client, invoice_payload(f"INV-INDEPENDENT-{index}"), f"independent-key-{index}")
             for index in range(10)
@@ -212,7 +213,7 @@ def test_distinct_keys_and_business_references_are_not_blocked(database: Databas
 
 
 def test_business_reference_is_unique_even_with_distinct_keys(database: DatabaseFixture) -> None:
-    with TestClient(create_app(repository=database.repository)) as client:
+    with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
         first = post_invoice(client, invoice_payload("INV-BUSINESS-UNIQUE"), "business-key-a")
         duplicate = post_invoice(client, invoice_payload("INV-BUSINESS-UNIQUE"), "business-key-b")
 
@@ -239,7 +240,7 @@ def test_tenant_scope_isolation_and_api_does_not_expose_tenant_selection(databas
     )
     assert default_result.record.id != other_result.record.id
 
-    with TestClient(create_app(repository=database.repository)) as client:
+    with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
         assert client.get(f"/api/v1/invoices/{other_result.record.id}").status_code == 404
         operation = client.post("/api/v1/invoices", json=invoice_payload(), headers={"Idempotency-Key": "api-scope"})
         assert operation.status_code == 201

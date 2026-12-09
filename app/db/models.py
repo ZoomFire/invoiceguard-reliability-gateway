@@ -46,6 +46,69 @@ class TenantModel(Base):
     invoices: Mapped[list["InvoiceModel"]] = relationship(back_populates="tenant", passive_deletes="all")
 
 
+class ApiKeyModel(Base):
+    """Machine credential metadata; plaintext API keys are never persisted."""
+
+    __tablename__ = "api_keys"
+    __table_args__ = (
+        UniqueConstraint("key_prefix", name="uq_api_keys_prefix"),
+        CheckConstraint("status IN ('active','revoked')", name="ck_api_keys_status"),
+        Index("ix_api_keys_tenant", "tenant_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False)
+    key_prefix: Mapped[str] = mapped_column(String(24), nullable=False)
+    key_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    scopes: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'active'"))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class WebhookIntegrationModel(Base):
+    """Trusted provider account to tenant mapping for inbound mock events."""
+
+    __tablename__ = "webhook_integrations"
+    __table_args__ = (UniqueConstraint("provider", "provider_account_id", name="uq_webhook_integrations_account"),)
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_account_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class WebhookEventModel(Base):
+    """Durable inbox record for authenticated provider events."""
+
+    __tablename__ = "webhook_events"
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_account_id", "provider_event_id", name="uq_webhook_events_provider_event"),
+        CheckConstraint("status IN ('pending','processing','processed','retry_scheduled','failed')", name="ck_webhook_events_status"),
+        Index("ix_webhook_events_eligible", "next_attempt_at", "received_at", postgresql_where=text("status IN ('pending','retry_scheduled')")),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_account_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    provider_event_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    event_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    external_reference: Mapped[str] = mapped_column(String(200), nullable=False)
+    provider_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    event_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    payload_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, server_default=text("'pending'"))
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("'0'"))
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    error_category: Mapped[str | None] = mapped_column(String(48))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class InvoiceModel(Base):
     __tablename__ = "invoices"
     __table_args__ = (
@@ -81,6 +144,7 @@ class InvoiceModel(Base):
     total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'received'"))
     processing_status: Mapped[str] = mapped_column(String(32), nullable=False, server_default=text("'received'"))
+    provider_event_revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("'0'"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

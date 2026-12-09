@@ -128,7 +128,9 @@ def downgrade() -> None:
     op.drop_constraint("ck_provider_submissions_status", "provider_submissions", type_="check")
     op.create_check_constraint(
         "ck_provider_submissions_status", "provider_submissions",
-        "status IN ('submitting','pending','accepted','rejected','validation_failed','uncertain')",
+        # `queued` can exist when this revision is downgraded after Phase 5
+        # traffic. Retain it in the earlier schema instead of rejecting valid rows.
+        "status IN ('queued','submitting','pending','accepted','rejected','validation_failed','uncertain')",
     )
     op.drop_constraint("ck_invoices_processing_status", "invoices", type_="check")
     op.drop_column("invoices", "processing_status")

@@ -8,6 +8,8 @@ from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
+from app.core.auth import issue_api_key
+from app.db.models import DEFAULT_TENANT_ID
 from app.db.session import create_database_engine, create_session_factory
 from app.repositories.invoices import SqlAlchemyInvoiceRepository
 
@@ -20,6 +22,11 @@ class DatabaseFixture:
     repository: SqlAlchemyInvoiceRepository
 
 
+def auth_headers(database: DatabaseFixture, tenant_id=DEFAULT_TENANT_ID, scopes=None) -> dict[str, str]:
+    credential, _ = issue_api_key(database.session_factory, tenant_id, scopes or ["*"])
+    return {"X-API-Key": credential}
+
+
 @pytest.fixture
 def database() -> Iterator[DatabaseFixture]:
     settings = get_settings()
@@ -29,7 +36,7 @@ def database() -> Iterator[DatabaseFixture]:
     engine = create_database_engine(settings.test_database_url)
     try:
         with owner_engine.begin() as connection:
-            connection.execute(text("TRUNCATE TABLE worker_heartbeats, audit_events, processing_jobs, provider_submissions, idempotency_records, invoice_items, invoices"))
+            connection.execute(text("TRUNCATE TABLE webhook_events, webhook_integrations, api_keys, worker_heartbeats, audit_events, processing_jobs, provider_submissions, idempotency_records, invoice_items, invoices"))
         factory = create_session_factory(engine)
         yield DatabaseFixture(
             engine=engine,

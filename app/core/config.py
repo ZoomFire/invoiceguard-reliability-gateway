@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     retry_max_delay_seconds: float = 30.0
     retry_jitter_fraction: float = 0.2
     worker_heartbeat_stale_seconds: int = 15
+    mock_webhook_secret: str | None = None
+    webhook_max_clock_skew_seconds: int = 300
+    webhook_max_payload_bytes: int = 65536
+    max_request_body_bytes: int = 1_048_576
+    api_rate_limit_per_minute: int = 120
+    webhook_rate_limit_per_minute: int = 300
+    mock_provider_allow_webhook_simulation: bool = False
+    invoiceguard_webhook_url: str = "http://127.0.0.1:8000/api/v1/webhooks/mock-provider"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

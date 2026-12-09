@@ -14,7 +14,7 @@ from app.api.v1 import router as v1_router
 from app.core.config import get_settings
 from app.core.errors import ConflictError, DatabaseUnavailableError, NotFoundError
 from app.core.logging import configure_logging
-from app.core.middleware import RequestContextMiddleware
+from app.core.middleware import RequestContextMiddleware, RequestSizeLimitMiddleware
 from app.db.session import create_database_engine, create_session_factory
 from app.repositories.invoices import (
     DuplicateInvoiceError,
@@ -29,6 +29,7 @@ from app.providers.submissions import (
     SubmissionOutcomeUncertain,
 )
 from app.repositories.jobs import SqlAlchemyJobRepository
+from app.repositories.webhooks import SqlAlchemyWebhookRepository
 
 logger = logging.getLogger("invoiceguard")
 
@@ -46,15 +47,20 @@ def create_app(
     if repository is None and settings.database_url:
         engine = create_database_engine(settings.database_url)
         repository = SqlAlchemyInvoiceRepository(engine, create_session_factory(engine))
-    session_factory = create_session_factory(engine) if engine is not None else None
+    session_factory = create_session_factory(engine) if engine is not None else getattr(repository, "_session_factory", None)
+    active_engine = engine or getattr(repository, "_engine", None)
     http_client = None
     if provider is None and settings.provider_mode == "mock":
         http_client = create_http_client(settings.mock_provider_base_url)
         provider = MockMarminProvider(http_client)
-    if submission_repository is None and engine is not None and session_factory is not None:
-        submission_repository = SqlAlchemyProviderSubmissionRepository(engine, session_factory)
-    if job_repository is None and engine is not None and session_factory is not None:
-        job_repository = SqlAlchemyJobRepository(engine, session_factory)
+    if submission_repository is None and active_engine is not None and session_factory is not None:
+        submission_repository = SqlAlchemyProviderSubmissionRepository(active_engine, session_factory)
+    if job_repository is None and active_engine is not None and session_factory is not None:
+        job_repository = SqlAlchemyJobRepository(active_engine, session_factory)
+    webhook_repository = (
+        SqlAlchemyWebhookRepository(active_engine, session_factory)
+        if active_engine is not None and session_factory is not None else None
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -69,19 +75,21 @@ def create_app(
     app = FastAPI(
         title=settings.app_name + " API",
         description=(
-            "Independent portfolio API. Invoice creation requires a scoped Idempotency-Key; "
-            "the demo tenant is fixed until authentication is implemented."
+            "InvoiceGuard machine API. Tenant identity and scopes are derived from an authenticated API key."
         ),
         version="1.0.0",
         lifespan=lifespan,
     )
     app.state.invoice_repository = repository
     app.state.database_engine = engine
+    app.state.session_factory = session_factory
+    app.state.webhook_repository = webhook_repository
     app.state.provider = provider
     app.state.provider_submission_repository = submission_repository
     app.state.job_repository = job_repository
     app.state.settings = settings
     app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(RequestSizeLimitMiddleware, max_bytes=settings.max_request_body_bytes)
     app.include_router(v1_router)
 
     def error_body(request: Request, code: str, message: str, details: object = None) -> dict:

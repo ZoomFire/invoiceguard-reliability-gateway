@@ -26,6 +26,7 @@ from app.providers.contracts import (
 )
 from app.providers.mock_marmin import MockMarminProvider, create_http_client
 from app.repositories.jobs import JobLease, SqlAlchemyJobRepository, StaleJobLeaseError
+from app.repositories.webhooks import SqlAlchemyWebhookRepository
 
 logger = logging.getLogger("invoiceguard.worker")
 
@@ -66,6 +67,7 @@ class InvoiceWorker:
         lease_seconds: int = 30,
         max_attempts: int = 5,
         rng: random.Random | None = None,
+        webhook_repository: SqlAlchemyWebhookRepository | None = None,
     ) -> None:
         self._repository = repository
         self._provider = provider
@@ -74,6 +76,8 @@ class InvoiceWorker:
         self.lease_seconds = lease_seconds
         self.max_attempts = max_attempts
         self._rng = rng or random.Random()
+        self._webhook_repository = webhook_repository
+        self._prefer_webhook = False
 
     def _delay(self, lease: JobLease, retry_after_seconds: int | None = None) -> float:
         return retry_delay_seconds(
@@ -85,18 +89,29 @@ class InvoiceWorker:
 
     def run_once(self) -> bool:
         correlation_id = str(uuid4())
+        if self._prefer_webhook and self._webhook_repository is not None:
+            if self._webhook_repository.process_one():
+                self._prefer_webhook = False
+                self._repository.heartbeat(self.worker_id, "idle")
+                return True
+        self._prefer_webhook = False
         lease = self._repository.claim_next(
             self.worker_id,
             lease_seconds=self.lease_seconds,
             correlation_id=correlation_id,
         )
         if lease is None:
+            if self._webhook_repository is not None and self._webhook_repository.process_one():
+                self._repository.heartbeat(self.worker_id, "idle")
+                return True
             self._repository.heartbeat(self.worker_id, "idle")
             return False
         self._repository.heartbeat(self.worker_id, "busy", lease.id)
+        self._prefer_webhook = True
         started = perf_counter()
         try:
-            self._repository.mark_external_started(lease, correlation_id=lease.correlation_id)
+            if not self._repository.mark_external_started(lease, correlation_id=lease.correlation_id):
+                return True
             if lease.job_type == "reconcile_submission":
                 result = self._provider.get_status(
                     lease.external_reference,
@@ -251,6 +266,7 @@ def build_worker(settings: Settings | None = None) -> tuple[InvoiceWorker, Engin
     client = create_http_client(active_settings.mock_provider_base_url)
     provider = MockMarminProvider(client)
     repository = SqlAlchemyJobRepository(engine, session_factory)
+    webhook_repository = SqlAlchemyWebhookRepository(engine, session_factory)
     worker = InvoiceWorker(
         repository,
         provider,
@@ -262,6 +278,7 @@ def build_worker(settings: Settings | None = None) -> tuple[InvoiceWorker, Engin
         ),
         lease_seconds=active_settings.worker_lease_seconds,
         max_attempts=active_settings.worker_max_attempts,
+        webhook_repository=webhook_repository,
     )
     return worker, engine, client, repository
 

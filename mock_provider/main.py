@@ -1,6 +1,8 @@
 """Independent HTTP simulator with a SQLite database of its own."""
 
 import json
+import hashlib
+import hmac
 import os
 import sqlite3
 import time
@@ -8,9 +10,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator
 from uuid import uuid4
+from datetime import datetime, timezone
+from urllib.parse import urlsplit
+
+import httpx
 
 from fastapi import FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
+from app.core.config import Settings
 
 SCENARIOS = {"success", "validation", "before_accept_timeout", "after_accept_timeout", "rate_limit", "unavailable", "malformed", "duplicate"}
 
@@ -24,6 +31,14 @@ class SubmitBody(BaseModel):
     total_amount: str = Field(min_length=1, max_length=40)
 
 
+class WebhookDeliveryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider_account_id: str = Field(min_length=1, max_length=120)
+    external_reference: str = Field(min_length=1, max_length=200)
+    status: str = Field(pattern="^(pending|accepted|rejected)$")
+    revision: int = Field(ge=1, le=2_147_483_647)
+
+
 def _connect(database_path: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(database_path, timeout=5)
     connection.row_factory = sqlite3.Row
@@ -32,6 +47,7 @@ def _connect(database_path: Path) -> sqlite3.Connection:
 
 def create_mock_app(database_path: str | Path | None = None) -> FastAPI:
     path = Path(database_path or os.getenv("MOCK_PROVIDER_DB", ".local/mock-provider.sqlite3"))
+    settings = Settings()
     path.parent.mkdir(parents=True, exist_ok=True)
 
     @asynccontextmanager
@@ -48,6 +64,19 @@ def create_mock_app(database_path: str | Path | None = None) -> FastAPI:
                 )"""
             )
             connection.execute(
+                """CREATE TABLE IF NOT EXISTS provider_webhook_events (
+                    event_id TEXT PRIMARY KEY, payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )"""
+            )
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS webhook_delivery_attempts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL,
+                    attempt INTEGER NOT NULL, response_status INTEGER,
+                    outcome TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )"""
+            )
+            connection.execute(
                 """CREATE TABLE IF NOT EXISTS provider_calls (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     correlation_id TEXT,
@@ -61,6 +90,7 @@ def create_mock_app(database_path: str | Path | None = None) -> FastAPI:
 
     app = FastAPI(title="InvoiceGuard independent mock provider", version="1.0.0", lifespan=lifespan)
     app.state.db_path = path
+    app.state.settings = settings
 
     def record_call(correlation_id: str | None, scenario: str, reference: str | None) -> None:
         with _connect(path) as connection:
@@ -87,6 +117,66 @@ def create_mock_app(database_path: str | Path | None = None) -> FastAPI:
             invoices = connection.execute("SELECT count(*) FROM provider_invoices").fetchone()[0]
             calls = connection.execute("SELECT count(*) FROM provider_calls").fetchone()[0]
         return {"invoice_count": int(invoices), "call_count": int(calls)}
+
+    @app.post("/v1/webhooks/deliver")
+    def deliver_webhook(body: WebhookDeliveryRequest) -> dict[str, object]:
+        """Local-only provider simulator; persists event identity and makes real HTTP deliveries."""
+        active_settings: Settings = app.state.settings
+        if active_settings.app_env not in {"development", "test"} or not active_settings.mock_provider_allow_webhook_simulation:
+            raise HTTPException(status_code=404, detail="Not found.")
+        receiver = active_settings.invoiceguard_webhook_url
+        secret = active_settings.mock_webhook_secret
+        parsed = urlsplit(receiver)
+        if (
+            not secret or parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "::1"}
+            or parsed.path != "/api/v1/webhooks/mock-provider" or parsed.username or parsed.password
+            or parsed.query or parsed.fragment
+        ):
+            raise HTTPException(status_code=503, detail="Local webhook delivery is not configured.")
+        event_id = str(uuid4())
+        event_timestamp = datetime.now(timezone.utc).isoformat()
+        payload = {
+            "provider_account_id": body.provider_account_id,
+            "event_type": "invoice.status.changed",
+            "occurred_at": event_timestamp,
+            "external_reference": body.external_reference,
+            "status": body.status,
+            "revision": body.revision,
+        }
+        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        with _connect(path) as connection:
+            connection.execute(
+                "INSERT INTO provider_webhook_events(event_id,payload_json) VALUES(?,?)",
+                (event_id, raw.decode("utf-8")),
+            )
+        response_status = None
+        outcome = "delivery_failed"
+        attempts = 0
+        with httpx.Client(timeout=2.0, follow_redirects=False, trust_env=False) as client:
+            for attempt in range(1, 4):
+                attempts = attempt
+                timestamp = str(int(time.time()))
+                message = timestamp.encode("ascii") + b"." + event_id.encode("ascii") + b"." + raw
+                signature = "v1=" + hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
+                try:
+                    response = client.post(receiver, content=raw, headers={
+                        "Content-Type": "application/json", "X-Webhook-Timestamp": timestamp,
+                        "X-Webhook-Event-Id": event_id, "X-Webhook-Signature": signature,
+                    })
+                    response_status = response.status_code
+                    outcome = "delivered" if 200 <= response.status_code < 300 else "http_error"
+                except httpx.HTTPError:
+                    response_status = None
+                    outcome = "transport_error"
+                with _connect(path) as connection:
+                    connection.execute(
+                        "INSERT INTO webhook_delivery_attempts(event_id,attempt,response_status,outcome) VALUES(?,?,?,?)",
+                        (event_id, attempt, response_status, outcome),
+                    )
+                if outcome == "delivered":
+                    break
+                time.sleep(0.05 * attempt)
+        return {"event_id": event_id, "delivery_status": outcome, "attempts": attempts, "response_status": response_status}
 
     @app.post("/v1/invoices")
     def submit_invoice(

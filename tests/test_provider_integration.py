@@ -23,6 +23,7 @@ from app.worker import InvoiceWorker, RetryPolicy, retry_delay_seconds
 from mock_provider.main import create_mock_app
 from tests.conftest import DatabaseFixture
 from tests.test_api import valid_invoice
+from tests.conftest import auth_headers
 
 
 @pytest.fixture
@@ -63,7 +64,7 @@ def integration(database: DatabaseFixture, mock_provider_url: str) -> Iterator[t
             provider=provider,
             submission_repository=submissions,
             job_repository=jobs,
-        )) as client:
+        ), headers=auth_headers(database)) as client:
             yield client, worker, jobs, mock_provider_url
     finally:
         http_client.close()

@@ -157,11 +157,12 @@ class SqlAlchemyJobRepository:
         )
 
     def list_jobs(
-        self, offset: int, limit: int, *, status_filter: str | None = None, failed_only: bool = False
+        self, offset: int, limit: int, *, status_filter: str | None = None, failed_only: bool = False,
+        tenant_id: UUID = DEFAULT_TENANT_ID,
     ) -> tuple[list[JobRecord], int]:
         try:
             with self._session_factory() as session:
-                statement = select(ProcessingJobModel).where(ProcessingJobModel.tenant_id == DEFAULT_TENANT_ID)
+                statement = select(ProcessingJobModel).where(ProcessingJobModel.tenant_id == tenant_id)
                 if failed_only:
                     statement = statement.where(ProcessingJobModel.status.in_(["dead_lettered", "manual_review"]))
                 elif status_filter:
@@ -175,7 +176,7 @@ class SqlAlchemyJobRepository:
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
 
-    def get_job(self, job_id: str) -> JobRecord | None:
+    def get_job(self, job_id: str, tenant_id: UUID = DEFAULT_TENANT_ID) -> JobRecord | None:
         try:
             parsed = UUID(job_id)
         except ValueError:
@@ -184,13 +185,13 @@ class SqlAlchemyJobRepository:
             with self._session_factory() as session:
                 row = session.scalar(select(ProcessingJobModel).where(
                     ProcessingJobModel.id == parsed,
-                    ProcessingJobModel.tenant_id == DEFAULT_TENANT_ID,
+                    ProcessingJobModel.tenant_id == tenant_id,
                 ))
                 return self._record(row) if row else None
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
 
-    def get_job_for_invoice(self, invoice_id: str) -> JobRecord | None:
+    def get_job_for_invoice(self, invoice_id: str, tenant_id: UUID = DEFAULT_TENANT_ID) -> JobRecord | None:
         try:
             parsed = UUID(invoice_id)
         except ValueError:
@@ -199,13 +200,13 @@ class SqlAlchemyJobRepository:
             with self._session_factory() as session:
                 row = session.scalar(select(ProcessingJobModel).where(
                     ProcessingJobModel.invoice_id == parsed,
-                    ProcessingJobModel.tenant_id == DEFAULT_TENANT_ID,
+                    ProcessingJobModel.tenant_id == tenant_id,
                 ).order_by(ProcessingJobModel.created_at.desc()).limit(1))
                 return self._record(row) if row else None
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
 
-    def list_invoice_events(self, invoice_id: str, offset: int, limit: int) -> tuple[list[AuditEventRecord], int]:
+    def list_invoice_events(self, invoice_id: str, offset: int, limit: int, tenant_id: UUID = DEFAULT_TENANT_ID) -> tuple[list[AuditEventRecord], int]:
         try:
             parsed = UUID(invoice_id)
         except ValueError:
@@ -213,13 +214,13 @@ class SqlAlchemyJobRepository:
         try:
             with self._session_factory() as session:
                 invoice_exists = session.scalar(select(InvoiceModel.id).where(
-                    InvoiceModel.id == parsed, InvoiceModel.tenant_id == DEFAULT_TENANT_ID
+                    InvoiceModel.id == parsed, InvoiceModel.tenant_id == tenant_id
                 ))
                 if invoice_exists is None:
                     return [], 0
                 statement = select(AuditEventModel).where(
                     AuditEventModel.invoice_id == parsed,
-                    AuditEventModel.tenant_id == DEFAULT_TENANT_ID,
+                    AuditEventModel.tenant_id == tenant_id,
                 )
                 total = session.scalar(select(func.count()).select_from(statement.subquery())) or 0
                 rows = session.scalars(statement.order_by(AuditEventModel.occurred_at, AuditEventModel.id).offset(offset).limit(limit)).all()
@@ -227,7 +228,7 @@ class SqlAlchemyJobRepository:
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
 
-    def get_provider_submission(self, submission_id: str):
+    def get_provider_submission(self, submission_id: str, tenant_id: UUID = DEFAULT_TENANT_ID):
         try:
             parsed = UUID(submission_id)
         except ValueError:
@@ -238,12 +239,12 @@ class SqlAlchemyJobRepository:
                     InvoiceModel, ProviderSubmissionModel.invoice_id == InvoiceModel.id
                 ).where(
                     ProviderSubmissionModel.id == parsed,
-                    InvoiceModel.tenant_id == DEFAULT_TENANT_ID,
+                    InvoiceModel.tenant_id == tenant_id,
                 ))
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
 
-    def get_provider_submission_for_invoice(self, invoice_id: str):
+    def get_provider_submission_for_invoice(self, invoice_id: str, tenant_id: UUID = DEFAULT_TENANT_ID):
         try:
             parsed = UUID(invoice_id)
         except ValueError:
@@ -254,7 +255,7 @@ class SqlAlchemyJobRepository:
                     InvoiceModel, ProviderSubmissionModel.invoice_id == InvoiceModel.id
                 ).where(
                     ProviderSubmissionModel.invoice_id == parsed,
-                    InvoiceModel.tenant_id == DEFAULT_TENANT_ID,
+                    InvoiceModel.tenant_id == tenant_id,
                 ))
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
@@ -262,7 +263,6 @@ class SqlAlchemyJobRepository:
     def _lease_is_current(self, session: Session, lease: JobLease, now: datetime) -> tuple[ProcessingJobModel, InvoiceModel, ProviderSubmissionModel]:
         job = session.scalar(select(ProcessingJobModel).where(
             ProcessingJobModel.id == UUID(lease.id),
-            ProcessingJobModel.tenant_id == DEFAULT_TENANT_ID,
         ).with_for_update())
         if (
             job is None or job.status != "processing" or job.worker_id != lease.worker_id
@@ -289,7 +289,6 @@ class SqlAlchemyJobRepository:
             .where(
                 ProcessingJobModel.status == "processing",
                 ProcessingJobModel.lease_expires_at <= now,
-                ProcessingJobModel.tenant_id == DEFAULT_TENANT_ID,
             )
             .order_by(ProcessingJobModel.lease_expires_at)
             .limit(100)
@@ -301,6 +300,19 @@ class SqlAlchemyJobRepository:
             if invoice is None or submission is None:
                 continue
             prior = invoice.processing_status
+            if prior in {"accepted", "rejected"}:
+                job.status = "completed"
+                job.completed_at = now
+                job.last_error_category = None
+                job.last_error_details = None
+                self._clear_lease(job)
+                session.add(self._audit(
+                    invoice_id=invoice.id, tenant_id=job.tenant_id, job_id=job.id,
+                    event_type="job.lease_recovered_after_terminal", from_state=prior, to_state=prior,
+                    actor_type="worker", actor_id="lease-recovery", correlation_id=correlation_id,
+                    details={"job_status": "completed", "terminal_state_preserved": True},
+                ))
+                continue
             external_started = job.execution_stage == "external_started"
             if job.attempt_count >= job.max_attempts:
                 review_required = external_started or job.job_type == "reconcile_submission"
@@ -350,7 +362,6 @@ class SqlAlchemyJobRepository:
                 job = session.scalar(
                     select(ProcessingJobModel)
                     .where(
-                        ProcessingJobModel.tenant_id == DEFAULT_TENANT_ID,
                         ProcessingJobModel.status.in_(["pending", "retry_scheduled"]),
                         ProcessingJobModel.scheduled_at <= observed_at,
                         ProcessingJobModel.attempt_count < ProcessingJobModel.max_attempts,
@@ -366,6 +377,18 @@ class SqlAlchemyJobRepository:
                 if invoice is None or submission is None:
                     raise RuntimeError("Eligible job is missing its invoice or provider submission.")
                 prior_state = invoice.processing_status
+                if prior_state in {"accepted", "rejected"}:
+                    job.status = "completed"
+                    job.completed_at = observed_at
+                    job.last_error_category = "superseded_by_terminal_provider_event"
+                    job.last_error_details = "A terminal provider event arrived before this job was claimed."
+                    session.add(self._audit(
+                        invoice_id=invoice.id, tenant_id=job.tenant_id, job_id=job.id,
+                        event_type="job.superseded_by_terminal_event", from_state=prior_state, to_state=prior_state,
+                        actor_type="worker", actor_id=worker_id, correlation_id=correlation,
+                        details={"job_status": "completed", "external_submission_skipped": True},
+                    ))
+                    return None
                 token = uuid4()
                 job.status = "processing"
                 job.attempt_count += 1
@@ -397,11 +420,26 @@ class SqlAlchemyJobRepository:
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
 
-    def mark_external_started(self, lease: JobLease, *, now: datetime | None = None, correlation_id: str | None = None) -> None:
+    def mark_external_started(self, lease: JobLease, *, now: datetime | None = None, correlation_id: str | None = None) -> bool:
         observed_at = now or datetime.now(timezone.utc)
         try:
             with self._session_factory.begin() as session:
                 job, invoice, submission = self._lease_is_current(session, lease, observed_at)
+                if invoice.processing_status in {"accepted", "rejected"}:
+                    prior_state = invoice.processing_status
+                    job.status = "completed"
+                    job.completed_at = observed_at
+                    job.last_error_category = "external_submission_skipped_after_terminal_event"
+                    job.last_error_details = "A confirmed provider event arrived before external I/O began."
+                    self._clear_lease(job)
+                    session.add(self._audit(
+                        invoice_id=invoice.id, tenant_id=job.tenant_id, job_id=job.id,
+                        event_type="job.external_submission_skipped", from_state=prior_state, to_state=prior_state,
+                        actor_type="worker", actor_id=lease.worker_id,
+                        correlation_id=correlation_id or str(uuid4()),
+                        details={"job_status": "completed", "external_submission_skipped": True},
+                    ))
+                    return False
                 job.execution_stage = "external_started"
                 submission.status = "submitting" if job.job_type == "submit_invoice" else "uncertain"
                 session.add(self._audit(
@@ -411,6 +449,7 @@ class SqlAlchemyJobRepository:
                     correlation_id=correlation_id or str(uuid4()),
                     details={"job_type": job.job_type, "fencing_token": job.fencing_token},
                 ))
+                return True
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
 
@@ -426,6 +465,21 @@ class SqlAlchemyJobRepository:
             with self._session_factory.begin() as session:
                 job, invoice, submission = self._lease_is_current(session, lease, observed_at)
                 prior_state = invoice.processing_status
+                if prior_state in {"accepted", "rejected"} and prior_state != state:
+                    job.status = "completed"
+                    job.completed_at = observed_at
+                    job.last_error_category = "provider_result_conflicts_with_terminal_state"
+                    job.last_error_details = "A later local operation had already confirmed the terminal invoice state."
+                    self._clear_lease(job)
+                    session.add(self._audit(
+                        invoice_id=invoice.id, tenant_id=job.tenant_id, job_id=job.id,
+                        event_type="job.terminal_result_ignored", from_state=prior_state, to_state=prior_state,
+                        actor_type="worker", actor_id=lease.worker_id,
+                        correlation_id=correlation_id or str(uuid4()),
+                        details={"provider_status": result.status, "terminal_state_preserved": True},
+                    ))
+                    session.flush()
+                    return self._record(job)
                 job.status = "completed"
                 job.last_provider_status = result.status
                 job.last_error_category = None
@@ -471,6 +525,21 @@ class SqlAlchemyJobRepository:
             with self._session_factory.begin() as session:
                 job, invoice, submission = self._lease_is_current(session, lease, observed_at)
                 prior_state = invoice.processing_status
+                if prior_state in {"accepted", "rejected"}:
+                    job.status = "completed"
+                    job.completed_at = observed_at
+                    job.last_error_category = "retry_ignored_after_terminal_state"
+                    job.last_error_details = "A confirmed terminal invoice state takes precedence over this stale worker outcome."
+                    self._clear_lease(job)
+                    session.add(self._audit(
+                        invoice_id=invoice.id, tenant_id=job.tenant_id, job_id=job.id,
+                        event_type="job.terminal_retry_ignored", from_state=prior_state, to_state=prior_state,
+                        actor_type="worker", actor_id=lease.worker_id,
+                        correlation_id=correlation_id or str(uuid4()),
+                        details={"error_category": error_category, "terminal_state_preserved": True},
+                    ))
+                    session.flush()
+                    return self._record(job)
                 job.job_type = job_type
                 job.last_error_category = error_category[:48]
                 job.last_error_details = error_details[:300]
@@ -526,7 +595,7 @@ class SqlAlchemyJobRepository:
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
 
-    def request_recovery(self, invoice_id: str, action: str, correlation_id: str) -> JobRecord | None:
+    def request_recovery(self, invoice_id: str, action: str, correlation_id: str, tenant_id: UUID = DEFAULT_TENANT_ID) -> JobRecord | None:
         try:
             parsed = UUID(invoice_id)
         except ValueError:
@@ -537,7 +606,7 @@ class SqlAlchemyJobRepository:
             with self._session_factory.begin() as session:
                 job = session.scalar(select(ProcessingJobModel).where(
                     ProcessingJobModel.invoice_id == parsed,
-                    ProcessingJobModel.tenant_id == DEFAULT_TENANT_ID,
+                    ProcessingJobModel.tenant_id == tenant_id,
                 ).with_for_update())
                 if job is None:
                     return None
@@ -600,17 +669,17 @@ class SqlAlchemyJobRepository:
         except OperationalError as exc:
             raise DatabaseUnavailableError() from exc
 
-    def queue_metrics(self, *, now: datetime | None = None) -> dict[str, int | float | None]:
+    def queue_metrics(self, *, now: datetime | None = None, tenant_id: UUID = DEFAULT_TENANT_ID) -> dict[str, int | float | None]:
         observed_at = now or datetime.now(timezone.utc)
         try:
             with self._session_factory() as session:
                 counts = dict(session.execute(
                     select(ProcessingJobModel.status, func.count())
-                    .where(ProcessingJobModel.tenant_id == DEFAULT_TENANT_ID)
+                    .where(ProcessingJobModel.tenant_id == tenant_id)
                     .group_by(ProcessingJobModel.status)
                 ).all())
                 oldest = session.scalar(select(func.min(ProcessingJobModel.scheduled_at)).where(
-                    ProcessingJobModel.tenant_id == DEFAULT_TENANT_ID,
+                    ProcessingJobModel.tenant_id == tenant_id,
                     ProcessingJobModel.status.in_(["pending", "retry_scheduled"]),
                     ProcessingJobModel.scheduled_at <= observed_at,
                 ))
@@ -622,7 +691,7 @@ class SqlAlchemyJobRepository:
                         func.extract("epoch", ProcessingJobModel.completed_at - ProcessingJobModel.created_at)
                     ),
                 ).where(
-                    ProcessingJobModel.tenant_id == DEFAULT_TENANT_ID,
+                    ProcessingJobModel.tenant_id == tenant_id,
                     ProcessingJobModel.status == "completed",
                     ProcessingJobModel.completed_at >= observed_at - timedelta(days=1),
                 )).one()
@@ -633,7 +702,7 @@ class SqlAlchemyJobRepository:
                     "completed": int(counts.get("completed", 0)),
                     "dead_lettered": int(counts.get("dead_lettered", 0)),
                     "manual_review": int(counts.get("manual_review", 0)),
-                    "attempts_total": int(session.scalar(select(func.coalesce(func.sum(ProcessingJobModel.attempt_count), 0)).where(ProcessingJobModel.tenant_id == DEFAULT_TENANT_ID)) or 0),
+                    "attempts_total": int(session.scalar(select(func.coalesce(func.sum(ProcessingJobModel.attempt_count), 0)).where(ProcessingJobModel.tenant_id == tenant_id)) or 0),
                     "queue_depth_ready": int(counts.get("pending", 0) + counts.get("retry_scheduled", 0)),
                     "oldest_ready_job_age_seconds": max(0.0, (observed_at - oldest).total_seconds()) if oldest else None,
                     "completed_duration_p50_seconds_24h": float(p50) if p50 is not None else None,

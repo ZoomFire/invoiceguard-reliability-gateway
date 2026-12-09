@@ -7,12 +7,15 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app.main import create_app
+from app.core.auth import issue_api_key
+from app.db.models import DEFAULT_TENANT_ID
 from tests.conftest import DatabaseFixture
 
 
 @pytest.fixture
 def client(database: DatabaseFixture) -> Iterator[TestClient]:
-    with TestClient(create_app(repository=database.repository)) as test_client:
+    credential, _ = issue_api_key(database.session_factory, DEFAULT_TENANT_ID, ["*"])
+    with TestClient(create_app(repository=database.repository), headers={"X-API-Key": credential}) as test_client:
         yield test_client
 
 

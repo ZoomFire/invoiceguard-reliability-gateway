@@ -14,6 +14,7 @@ from app.db.session import create_database_engine, create_session_factory
 from app.main import create_app
 from app.repositories.invoices import SqlAlchemyInvoiceRepository
 from tests.conftest import DatabaseFixture
+from tests.conftest import auth_headers
 
 
 def invoice_payload(reference: str = "INV-DB-001") -> dict:
@@ -32,16 +33,16 @@ def invoice_payload(reference: str = "INV-DB-001") -> dict:
 
 def test_migration_version_and_tables_exist(database: DatabaseFixture) -> None:
     inspector = inspect(database.owner_engine)
-    assert {"tenants", "invoices", "invoice_items", "idempotency_records", "provider_submissions", "processing_jobs", "audit_events", "worker_heartbeats", "alembic_version"}.issubset(
+    assert {"tenants", "invoices", "invoice_items", "idempotency_records", "provider_submissions", "processing_jobs", "audit_events", "worker_heartbeats", "api_keys", "webhook_integrations", "webhook_events", "alembic_version"}.issubset(
         set(inspector.get_table_names())
     )
     with database.owner_engine.connect() as connection:
         revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
-    assert revision == "20261209_06"
+    assert revision == "20261209_07"
 
 
 def test_postgres_persists_invoice_and_related_items(database: DatabaseFixture) -> None:
-    with TestClient(create_app(repository=database.repository)) as client:
+    with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
         created = client.post(
             "/api/v1/invoices", json=invoice_payload(), headers={"Idempotency-Key": "persist-created"}
         ).json()
@@ -64,7 +65,7 @@ def test_postgres_persists_invoice_and_related_items(database: DatabaseFixture) 
 
 
 def test_database_unique_constraint_rejects_duplicate_reference(database: DatabaseFixture) -> None:
-    with TestClient(create_app(repository=database.repository)) as client:
+    with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
         assert client.post(
             "/api/v1/invoices", json=invoice_payload(), headers={"Idempotency-Key": "unique-first"}
         ).status_code == 201
