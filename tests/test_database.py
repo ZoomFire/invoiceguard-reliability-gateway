@@ -32,12 +32,12 @@ def invoice_payload(reference: str = "INV-DB-001") -> dict:
 
 def test_migration_version_and_tables_exist(database: DatabaseFixture) -> None:
     inspector = inspect(database.owner_engine)
-    assert {"tenants", "invoices", "invoice_items", "idempotency_records", "provider_submissions", "alembic_version"}.issubset(
+    assert {"tenants", "invoices", "invoice_items", "idempotency_records", "provider_submissions", "processing_jobs", "audit_events", "worker_heartbeats", "alembic_version"}.issubset(
         set(inspector.get_table_names())
     )
     with database.owner_engine.connect() as connection:
         revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
-    assert revision == "20261209_05"
+    assert revision == "20261209_06"
 
 
 def test_postgres_persists_invoice_and_related_items(database: DatabaseFixture) -> None:

@@ -29,7 +29,7 @@ def database() -> Iterator[DatabaseFixture]:
     engine = create_database_engine(settings.test_database_url)
     try:
         with owner_engine.begin() as connection:
-            connection.execute(text("TRUNCATE TABLE provider_submissions, idempotency_records, invoice_items, invoices"))
+            connection.execute(text("TRUNCATE TABLE worker_heartbeats, audit_events, processing_jobs, provider_submissions, idempotency_records, invoice_items, invoices"))
         factory = create_session_factory(engine)
         yield DatabaseFixture(
             engine=engine,
