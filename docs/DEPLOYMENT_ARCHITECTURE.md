@@ -36,4 +36,4 @@ This is not an enterprise financial production design. There is no real provider
 
 ## Deployment status
 
-Architecture and infrastructure-as-code are prepared, but nothing has been provisioned. The public Git remote is configured; its first Actions run revealed two fixed-port test assumptions, now corrected locally and awaiting rerun. Docker is not installed, and Render billing/repository authorization has not been provided. See [hosting comparison](HOSTING_COMPARISON.md), [release checklist](RELEASE_CHECKLIST.md), and [deployment test report](DEPLOYMENT_TEST_REPORT.md).
+Architecture and infrastructure-as-code are prepared, but nothing has been provisioned. GitHub Actions is green on `28cdeb9` after correcting two fixed-port test assumptions. Docker is not installed, and Render billing/provisioning has not been approved. See [hosting comparison](HOSTING_COMPARISON.md), [release checklist](RELEASE_CHECKLIST.md), and [deployment test report](DEPLOYMENT_TEST_REPORT.md).

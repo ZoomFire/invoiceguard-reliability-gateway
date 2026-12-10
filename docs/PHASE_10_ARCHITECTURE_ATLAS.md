@@ -139,7 +139,7 @@ flowchart TB
   NPM --> TS[Typecheck / ESLint / Vitest / Vite build]
 ```
 
-The jobs are independent; this workflow does not build/publish Docker images or deploy. The workflow exists and has run on the public repository: the first observed run passed the frontend job and failed two backend outage tests because they assumed the local-only PostgreSQL port `55432`; GitHub Actions exposes its service on `5432`, so the tests accidentally connected to the healthy service. Both tests now select an unused loopback port. The focused tests pass, and the full local backend suite passes 66/66; a green rerun on GitHub is still pending.
+The jobs are independent; this workflow does not build/publish Docker images or deploy. The first observed run passed frontend but exposed two outage tests that assumed local-only PostgreSQL port `55432`; GitHub uses service port `5432`, so the tests accidentally connected to a healthy database. The tests now select an unused loopback port. Green run [48499355306](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48499355306) on commit `28cdeb9` verifies both jobs, 66 backend tests, migration, quality checks and frontend build.
 
 ## Frontend and API boundary
 
@@ -160,7 +160,7 @@ Frontend source is under `web/src`: route composition in `main.tsx`, API calls i
 
 ## Deployment topology and verification boundary
 
-The target topology is documented in [deployment architecture](DEPLOYMENT_ARCHITECTURE.md): one image for API, worker, and private mock process; managed PostgreSQL; separate persistent mock-provider SQLite disk. Dockerfile, Compose, GitHub Actions workflow, and Render Blueprint exist in source. Docker has not been built locally and no cloud resources have been provisioned. The public GitHub repository is [`ZoomFire/invoiceguard-reliability-gateway`](https://github.com/ZoomFire/invoiceguard-reliability-gateway), and local `main` was observed synchronized with `origin/main` at `770c5cd`; its first Actions run exposed a fixed test-port assumption and a green rerun is pending. Treat deployment topology as prepared infrastructure-as-code, not a deployed service.
+The target topology is documented in [deployment architecture](DEPLOYMENT_ARCHITECTURE.md): one image for API, worker, and private mock process; managed PostgreSQL; separate persistent mock-provider SQLite disk. Dockerfile, Compose, GitHub Actions workflow, and Render Blueprint exist in source. Docker has not been built locally and no cloud resources have been provisioned. The public GitHub repository is [`ZoomFire/invoiceguard-reliability-gateway`](https://github.com/ZoomFire/invoiceguard-reliability-gateway), and local `main` was observed synchronized with `origin/main` at `28cdeb9`; CI is green for this commit. Treat deployment topology as prepared infrastructure-as-code, not a deployed service.
 
 ## Component ownership
 

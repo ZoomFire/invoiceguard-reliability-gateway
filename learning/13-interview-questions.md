@@ -325,7 +325,7 @@
 **Hinglish:** Proxy se upstream tak chain check karo—port, process, health, timeout, DB; request ID se logs jodo.
 
 ### 33. How did you deploy InvoiceGuard?
-**English:** I prepared a Docker multi-service topology, CI workflow, migration lock and Render Blueprint. The public repo's first CI run passed frontend checks but exposed two fixed-port assumptions in outage tests; those tests now pass locally and await a GitHub rerun. Docker and cloud deployment remain unverified.
+**English:** I prepared a Docker multi-service topology, CI workflow, migration lock and Render Blueprint. The first GitHub run exposed two fixed-port assumptions in outage tests; after replacing them with dynamic unused-port selection, all 66 backend tests and frontend checks passed in CI. Docker and cloud deployment remain unverified.
 **Hinglish:** Main ise deployed nahi bolunga: config ready hai, par Docker build/CI/cloud run verify nahi hue.
 
 ### 34. Why not use Render's free tier for the complete app?

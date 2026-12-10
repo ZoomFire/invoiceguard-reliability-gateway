@@ -38,4 +38,4 @@
 4. Add automated browser E2E against isolated API+worker+provider test services, complete accessible keyboard/contrast validation, and production-config smoke tests.
 5. Add Python dependency/static scans and review full commit history for secrets with a dedicated scanner.
 
-Phase 9 configuration is prepared but not executed: Docker is unavailable and no cloud resources exist. The public Git remote is configured; its first Actions run passed frontend checks but failed two backend outage tests that assumed the local PostgreSQL port. Those tests now allocate an unused port and pass locally; remote rerun is pending. The Render architecture requires paid services; no deployed URL is claimed. Latest local static and test evidence is recorded in [TEST_REPORT.md](TEST_REPORT.md).
+Phase 9 configuration is prepared but not executed: Docker is unavailable and no cloud resources exist. GitHub Actions run `48499355306` passed both jobs after fixing the two outage-test port assumptions. The Render architecture requires paid services; no deployed URL is claimed. Latest local and CI evidence is recorded in [TEST_REPORT.md](TEST_REPORT.md).
