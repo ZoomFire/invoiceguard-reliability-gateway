@@ -8,11 +8,12 @@ This is a source-grounded guide, not a claim that the learner has mastered the m
 2. [Business domain](02-business-domain.md)
 3. [Codebase navigation](03-codebase-navigation.md)
 4. [Complete request flow](04-complete-request-flow.md)
-5. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
-6. [150-question bank](19-interview-question-bank.md)
-7. [Verified resume material](20-resume-bullets.md)
-8. [Knowledge tracker](24-knowledge-tracker.md)
-9. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
+5. [FastAPI, REST and HTTP](06-fastapi-interview.md)
+6. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
+7. [150-question bank](19-interview-question-bank.md)
+8. [Verified resume material](20-resume-bullets.md)
+9. [Knowledge tracker](24-knowledge-tracker.md)
+10. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
 
 ## Existing verified evidence
 
