@@ -4,7 +4,7 @@ Audit date: 2026-12-10 (Asia/Kolkata). “Verified” refers to repository tests
 
 | Capability | Status | Source of truth | Evidence | Deployment status / boundary |
 |---|---|---|---|---|
-| Versioned REST API and validation | Implemented and verified | [API router](../app/api/v1.py#L196), [schemas](../app/schemas/invoice.py), [app factory](../app/main.py#L38) | 16 OpenAPI operations recorded in Phase 8; `tests/test_api.py` and full suite | Local API only; no cloud URL |
+| Versioned REST API and validation | Implemented and verified | [API router](../app/api/v1.py#L196), [schemas](../app/schemas/invoice.py), [app factory](../app/main.py#L38) | Current `app.openapi()` generation returns 16 operations; `tests/test_api.py` and full suite | Local API only; no cloud URL |
 | Invoice and line-item relational schema | Implemented and verified | [models](../app/db/models.py#L112), [initial migration](../alembic/versions/20261209_01_initial_invoice_schema.py) | `tests/test_database.py`; PostgreSQL integration suite | Local PostgreSQL; migrations through revision 07 |
 | Decimal amounts and database precision | Implemented and verified | [invoice schemas](../app/schemas/invoice.py), [invoice repository](../app/repositories/invoices.py#L89) | Validation/NUMERIC and transaction tests in `tests/test_api.py`, `tests/test_database.py` | Tax behavior is demo arithmetic, not regulatory compliance |
 | Scoped idempotency and response replay | Implemented and verified | [canonicalization](../app/services/idempotency.py#L15), [atomic repository operation](../app/repositories/invoices.py#L135), [service](../app/services/invoices.py#L13) | `tests/test_idempotency.py`; Phase 8 isolated 100-request run recorded one invoice/job/claim and 99 replays | PostgreSQL-local; external exactly-once effects are not promised |
@@ -28,7 +28,7 @@ Audit date: 2026-12-10 (Asia/Kolkata). “Verified” refers to repository tests
 ## Test and performance evidence snapshot
 
 - Local backend run after the CI portability fix: **66 passed**, 0 failed (44.60 seconds), after checking both configured test URLs resolve to loopback database `invoiceguard_test`. Observed GitHub run [48502369856](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48502369856) on `e833615` succeeded; detailed run [48500928270](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48500928270) recorded 66 backend tests passing in 16.96 seconds.
-- Phase 10 queried the current app OpenAPI schema and counted **16 operations**.
+- Current verification: generated `app.openapi()` directly and confirmed **16 operations**; `.venv\Scripts\python.exe -m pytest --collect-only -q` collected **66 backend cases** in 0.81 seconds. Collection count is not a test-pass result; the separate full test runs and CI results below provide execution evidence.
 - Backend source statement coverage: prior local run **80%** (1,946 statements; 389 missed); GitHub run `48500928270` reported **81%** (2,112 statements; 399 missed). Detailed coverage has not been re-read from run `48501760675`; keep each percentage tied to its measured run and denominator.
 - Frontend: **7 passed** across two Vitest files; typecheck, lint, and production Vite build passed in the Phase 10 audit (JS 412.92 kB, 123.23 kB gzip; CSS 66.65 kB, 13.71 kB gzip).
 - Recorded local same-key load check: 100/100 HTTP 201 responses, one durable invoice, one job, one idempotency record, and 99 replay responses. It is not a production throughput claim.
