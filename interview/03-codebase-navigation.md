@@ -25,6 +25,25 @@
 | Frontend tests | [web/src](../web/src/) | API client and shell component tests |
 | Container/CI/host config | [Dockerfile](../Dockerfile), [docker-compose.yml](../docker-compose.yml), [ci.yml](../.github/workflows/ci.yml), [render.yaml](../render.yaml) | Prepared configuration; not built/deployed |
 
+## Repository map
+
+| Path | Responsibility and dependencies | If removed |
+|---|---|---|
+| `app/api`, `app/core`, `app/db`, `app/schemas`, `app/services`, `app/repositories` | HTTP boundary, shared security/config, SQLAlchemy models, validation contracts, use cases and persistence. The API composes these layers. | The backend loses its API, domain orchestration, persistence or security boundaries. |
+| `app/providers/`, `app/worker.py` | Provider contract/mock adapter and the process that claims durable jobs; `app/repositories/jobs.py` persists leases, attempts and outcomes. | Queued work cannot be delivered/reconciled; provider code loses its replaceable adapter boundary. |
+| `app/workers/` | Reserved directory currently tracked only by `.gitkeep`; no runtime worker implementation lives here. | Removing it has no runtime effect; the actual entry point is `app/worker.py`. |
+| `mock_provider/` | Independent local HTTP simulator with its own state and deterministic success/failure scenarios; used by provider integration tests and demos. | No safe local provider integration target or repeatable simulated failures. |
+| `web/` | React/TypeScript public product site and API-key-gated operator workspace. It calls FastAPI through `web/src/api.ts`. | No browser product experience; backend APIs remain independently callable. |
+| `alembic/` and `alembic.ini` | Ordered PostgreSQL schema revisions invoked by the migration runner and CI. | Fresh databases cannot be created or upgraded through the repository's migration path. |
+| `tests/` and `web/src/` test files | Backend integration/regression tests and frontend component/client tests. Backend fixtures target isolated `invoiceguard_test`. | The automated regression evidence disappears. |
+| `scripts/` and `examples/` | Local DB/migration helpers, synthetic concurrency/provider demonstrations, bounded benchmarks, and sample invoice input. | Reproducible local labs and operational helpers are lost; production runtime does not import them as core request code. |
+| `docs/`, `learning/`, `interview/` | Engineering evidence and limitations; concept notes; interactive interview preparation. Documentation is not runtime proof or learner mastery. | Operational context, traceable audit evidence and the staged learning materials become harder to find. |
+| `.github/workflows/` | GitHub Actions checks migrations, backend and frontend quality. | Pushes no longer run the configured repository CI checks. |
+| `pyproject.toml`, `web/package.json` and lockfiles, `.env.example` | Python/frontend dependencies and commands, reproducible JS dependency resolution, and placeholder-only local configuration. | Environment setup and dependency resolution become unreliable; `.env.example` is safe scaffolding, not a secret store. |
+| `.local/` and `.env` | Ignored local PostgreSQL state and developer secrets. They are machine-local state, not source artifacts. | Removing them deletes local DB state/config and can require reinitialization; never commit their contents. |
+
+The active worker loop is `app/worker.py`; `app/workers/` is only a tracked placeholder. The separate `mock_provider/` process is not the invoice worker. Keep those three facts distinct when explaining the design.
+
 ## Patterns visible in source
 
 - **Repository pattern:** `InvoiceRepository` and its SQLAlchemy implementation hide persistence behind a protocol.
