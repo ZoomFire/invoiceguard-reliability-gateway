@@ -32,19 +32,21 @@ Audit date: 2026-12-10 (Asia/Kolkata). “Verified” refers to repository tests
 - Backend source statement coverage: local run **80%** (1,946 statements; 389 missed); latest GitHub run `48513041921` reported **81%** (2,112 statements; 399 missed). Percentages are tied to their distinct execution environments and source denominators.
 - Frontend: **7 passed** across two Vitest files; typecheck, lint, and production Vite build passed in the Phase 10 audit (JS 412.92 kB, 123.23 kB gzip; CSS 66.65 kB, 13.71 kB gzip).
 - Recorded local same-key load checks: 100/100 HTTP 201 responses at 100 clients, one durable invoice, one job, one idempotency record, and 99 replay responses. The Dec 10 rerun measured mean 1,306.86 ms, p95 1,938.65 ms and 43.32 responses/s in a single bounded burst. These are not production throughput or SLO claims; see [load test report](LOAD_TEST_REPORT.md).
-- No Docker image, cloud service, deployed application URL, or real provider operation has been verified. CI run `48522026533` passed for commit `c6d577d`; that workflow does not build the container or deploy the application.
+- No Docker image, cloud service, deployed application URL, or real provider operation has been verified. The CI workflow passed on commit `64a610b` in run [48523305147](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48523305147); it does not build the container or deploy the application.
 
 ## Phase completion audit
 
-| Phase | Repository evidence | Audit conclusion |
+| Phase | Direct repository/test/report evidence | Audit conclusion and boundary |
 |---|---|---|
-| 0–2 | Initial API/database implementation, migrations, tests, and learning notes in history and current tree | Implemented; historical claims need the current test report for verification |
-| 3 | Idempotency service/repository/tests and recorded concurrency demonstrations | Implemented and test-verified locally |
-| 4 | Provider contract, mock adapter, persistent submissions and tests | Implemented and mock-verified; real provider is not implemented |
-| 5 | PostgreSQL durable jobs, worker, leases, retries, reconciliation, audit and tests | Implemented and deterministic local paths verified; no production chaos/scale claim |
-| 6 | API-key auth/scopes, tenant mappings, signed mock webhook inbox and tests | Implemented and locally test-verified; provider protocol is mock-only |
-| 7 | React/TypeScript product site and workspace, tests, build and browser smoke report | Implemented; local checks verified; no hosted or full browser E2E |
-| 8 | Benchmarks, hardening, reports and test/coverage scripts | Implemented; bounded local evidence exists, not a capacity guarantee |
-| 9 | Docker, Compose, CI and Render configuration plus deployment docs | Configuration implemented; container/cloud execution blocked and unverified |
+| 0–2 | [API](../app/api/v1.py), [models](../app/db/models.py), [initial API/database tests](../tests/test_api.py), [test report](TEST_REPORT.md) | Core API/database code exists and is covered by the current suite; early phase-specific acceptance records are not separately retained. |
+| 3 | [Idempotency implementation](../app/services/idempotency.py), [idempotency tests](../tests/test_idempotency.py), [concurrency report](TEST_REPORT.md) | Implemented and locally test-verified, including same-key replay and PostgreSQL-backed concurrency. |
+| 4 | [Provider contract](../app/providers/contracts.py), [mock adapter](../app/providers/mock_marmin.py), [provider integration tests](../tests/test_provider_integration.py) | Implemented and verified against the local mock; no real Marmin request or contract verification. |
+| 5 | [Worker](../app/worker.py), [job repository](../app/repositories/jobs.py), [queue tests/report](TEST_REPORT.md) | Durable jobs, leases, retries, reconciliation and audit have deterministic local test evidence; no production chaos/scale claim. |
+| 6 | [Auth](../app/core/auth.py), [webhook receiver](../app/api/v1.py), [security/webhook tests](../tests/test_security_webhooks.py) | API-key scopes, tenant checks and mock HMAC inbox are locally test-verified; the provider protocol is mock-only. |
+| 7 | [React app](../web/src/main.tsx), [frontend tests/build evidence](TEST_REPORT.md), [frontend limitations](KNOWN_LIMITATIONS.md) | Product site/workspace and local checks exist; no hosted app or complete browser E2E verification. |
+| 8 | [test report](TEST_REPORT.md), [load report](LOAD_TEST_REPORT.md), [performance report](PERFORMANCE_REPORT.md) | Automated tests and bounded local benchmarks exist; no production capacity, SLO, soak or mixed-workload claim. |
+| 9 | [Docker/Compose](../docker-compose.yml), [Render blueprint](../render.yaml), [deployment test report](DEPLOYMENT_TEST_REPORT.md), [CI workflow](../.github/workflows/ci.yml) | Configuration exists and CI passed; Docker image/Compose runtime and cloud deployment remain unverified. |
+
+The `docs/phases/` directory retains detailed requirement documents for Phases 7–10. Phases 0–6 are audited from current source, tests, Git history and recorded reports rather than dedicated phase-spec files in the current repository.
 
 Status language follows the requested categories: implemented and verified; implemented but not verified; partially implemented/verified; planned; or blocked. “Phase completion” above means artifacts and local evidence exist; it does not mean every requested production acceptance criterion has passed.
