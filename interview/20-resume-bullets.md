@@ -6,10 +6,10 @@
 
 Repository: https://github.com/ZoomFire/invoiceguard-reliability-gateway
 
-- Built a typed FastAPI invoice gateway with PostgreSQL-backed idempotency and atomic invoice/job persistence; one 100-client local burst returned 100/100 successes, created one invoice/job, and replayed 99 requests.
-- Implemented a PostgreSQL-backed worker with `SKIP LOCKED`, expiring leases, fencing tokens, and bounded retries; integration tests cover six mock-provider failure scenarios, including timeout reconciliation without duplicate submission.
-- Secured tenant APIs with scoped API-key digests and HMAC-signed webhook processing, adding deduplication, replay-window validation, and ordering guards tested across automated security and concurrent-delivery scenarios.
-- Shipped a React/TypeScript product site and key-gated operations workspace; verified 67 backend and 7 frontend tests, 80% statement coverage, and a 1,939-ms p95 on one local 100-client same-key burst.
+- Built a typed FastAPI invoice gateway with PostgreSQL-backed idempotency and atomic invoice/job persistence; one bounded local 100-client burst returned 100 successes, creating one invoice/job and replaying 99 requests.
+- Implemented PostgreSQL workers with `SKIP LOCKED`, expiring leases, fencing tokens, and bounded retries; integration tests cover six simulated provider failures, including timeout reconciliation before safe resubmission across retries.
+- Secured tenant APIs with scoped API-key digests and HMAC-signed webhook processing; automated tests verify deduplication, replay-window validation, event ordering, delivery persistence, and cross-tenant isolation across tenants.
+- Shipped a React/TypeScript product site and gated workspace; verified 67 backend and 7 frontend tests, 80% local coverage, plus one local 100-client burst measuring 1,939-ms p95 latency.
 
 Metric context: the p95 figure rounds 1,938.65 ms from the Dec 10 single loopback benchmark at 100 concurrent clients using one idempotency key; throughput was 43.32 responses/s. An earlier run measured 1,184.93 ms p95 and 70.42 responses/s. Neither run establishes a production SLO or capacity claim.
 
