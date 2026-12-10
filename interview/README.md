@@ -9,22 +9,23 @@ This is a source-grounded guide, not a claim that the learner has mastered the m
 3. [Codebase navigation](03-codebase-navigation.md)
 4. [Complete request flow](04-complete-request-flow.md)
 5. [Python backend interview](05-python-interview.md)
-6. [FastAPI, REST and HTTP](06-fastapi-interview.md)
-7. [PostgreSQL/database engineering](08-database-engineering.md)
-8. [SQL practice](07-sql-practice.md) — attempt the query prompts before requesting solutions.
-9. [Distributed systems and worker reliability](09-distributed-systems.md)
-10. [External API integration](10-api-integration.md)
-11. [Authentication, authorization and webhooks](11-security-and-webhooks.md)
-12. [Frontend and product engineering](12-frontend-engineering.md)
-13. [Testing, debugging and performance](13-testing-and-performance.md)
-14. [DevOps, CI/CD and deployment](14-devops-and-deployment.md)
-15. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
-16. [Debugging scenarios](17-debugging-scenarios.md) — state evidence and safe checks before diagnosing.
-17. [Live coding exercises](18-live-coding-exercises.md)
-18. [150-question bank](19-interview-question-bank.md)
-19. [Verified resume material](20-resume-bullets.md)
-20. [Knowledge tracker](24-knowledge-tracker.md)
-21. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
+6. [DSA fundamentals](27-dsa-fundamentals.md) — distinguish algorithm analysis from measured system performance.
+7. [FastAPI, REST and HTTP](06-fastapi-interview.md)
+8. [PostgreSQL/database engineering](08-database-engineering.md)
+9. [SQL practice](07-sql-practice.md) — attempt the query prompts before requesting solutions.
+10. [Distributed systems and worker reliability](09-distributed-systems.md)
+11. [External API integration](10-api-integration.md)
+12. [Authentication, authorization and webhooks](11-security-and-webhooks.md)
+13. [Frontend and product engineering](12-frontend-engineering.md)
+14. [Testing, debugging and performance](13-testing-and-performance.md)
+15. [DevOps, CI/CD and deployment](14-devops-and-deployment.md)
+16. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
+17. [Debugging scenarios](17-debugging-scenarios.md) — state evidence and safe checks before diagnosing.
+18. [Live coding exercises](18-live-coding-exercises.md)
+19. [150-question bank](19-interview-question-bank.md)
+20. [Verified resume material](20-resume-bullets.md)
+21. [Knowledge tracker](24-knowledge-tracker.md)
+22. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
 
 ## Existing verified evidence
 

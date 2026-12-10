@@ -9,6 +9,7 @@ Allowed states: **Not studied**, **Introduced**, **Understood**, **Practiced**, 
 | Business problem / product boundaries | `interview/01-project-overview.md`, `02-business-domain.md` | Implemented locally; mock only | Introduced | Lesson 1 question pending | — | — | Yes |
 | Repository navigation | `interview/03-codebase-navigation.md` | Implemented | Not studied | — | — | — | Yes |
 | REST/FastAPI request lifecycle | `app/api/v1.py`, `app/main.py` | Implemented/tested locally | Not studied | — | — | — | Yes |
+| DSA fundamentals | `interview/27-dsa-fundamentals.md`, `interview/18-live-coding-exercises.md` | Concept practice only; no new data-structure feature claimed | Not studied | set/map, binary search, stack and complexity exercises pending | — | — | Yes |
 | PostgreSQL/SQLAlchemy | `app/db/models.py`, `app/repositories/`, Alembic | Implemented/tested locally | Not studied | SQL practice pending | — | — | Yes |
 | Decimal arithmetic | `app/schemas/invoice.py`, `app/repositories/invoices.py` | Implemented/tested locally | Not studied | — | — | — | Yes |
 | Idempotency/concurrency | `app/services/idempotency.py`, `app/repositories/invoices.py` | Implemented/tested locally | Not studied | race explanation pending | — | — | Yes |

@@ -18,12 +18,12 @@ Interview date: **December 17, 2026**. Current date: **December 10, 2026**. That
 | **Sun Dec 13** | Idempotency, fingerprints, uniqueness, concurrency and locks | Walk through same-key replay, changed-payload conflict, then two concurrent claimants; cite the repository constraint and test | Explain how database uniqueness arbitrates a race across API processes |
 | **Mon Dec 14** | Provider adapter, worker leases, retries and reconciliation | Debug an after-accept timeout; explain why status lookup precedes any resubmission and when `not_found` is safe | Draw submit → timeout → reconcile → accepted/safe retry |
 | **Tue Dec 15** | Webhooks, security, React/TypeScript, Docker/CI boundaries | Explain signature verification, dedupe and ordering; inspect one UI query; distinguish passing CI from unverified Docker/cloud deployment | Describe one threat and one defense; state what remains unverified |
-| **Wed Dec 16** | System design, debugging, DSA fundamentals and project ownership | 35-minute design prompt, one 25-minute coding/SQL exercise, then a 20-minute mock interview with [scorecard](23-mock-interview-scorecard.md) | Deliver project pitch, one tradeoff, one failure analysis, measured evidence, limitation, and AI-assistance disclosure |
+| **Wed Dec 16** | System design, debugging, [DSA fundamentals](27-dsa-fundamentals.md) and project ownership | 35-minute design prompt, one 25-minute coding/SQL exercise, then a 20-minute mock interview with [scorecard](23-mock-interview-scorecard.md) | Deliver project pitch, one tradeoff, one failure analysis, measured evidence, limitation, and AI-assistance disclosure |
 | **Thu Dec 17** | Interview day: light recall only | Review the [cheatsheet](25-final-revision-cheatsheet.md), capability evidence, and 3 questions you previously missed; no new deep topic | Keep answers structured: context → design/invariant → evidence → tradeoff/limitation |
 
 ## DSA and coding routine
 
-Use 20–25 minutes on Dec 11–16 for one small problem: arrays/hash maps, strings, sorting/searching, stack/queue, or basic complexity. Explain time and space complexity aloud. Prioritize correctness, tests for boundary cases, and clear communication over attempting an advanced topic at the last minute.
+Use 20–25 minutes on Dec 11–16 for one small problem from [the DSA lesson](27-dsa-fundamentals.md): arrays/hash maps, strings, sorting/searching, stack/queue, or basic complexity. Explain time and space complexity aloud. Prioritize correctness, tests for boundary cases, and clear communication over attempting an advanced topic at the last minute.
 
 ## Review loop and adjustment
 
