@@ -12,6 +12,7 @@ This is a source-grounded guide, not a claim that the learner has mastered the m
 6. [150-question bank](19-interview-question-bank.md)
 7. [Verified resume material](20-resume-bullets.md)
 8. [Knowledge tracker](24-knowledge-tracker.md)
+9. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
 
 ## Existing verified evidence
 
