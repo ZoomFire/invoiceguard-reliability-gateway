@@ -12,7 +12,9 @@
 | API keys + scopes | Machine-to-machine access with simple scoped credentials | OAuth client credentials/JWT/session identity | OAuth when delegated identity, broad ecosystem interoperability or centralized IAM is required |
 | HMAC webhook verification | Shared-secret authentication of callback body | Asymmetric signatures, mTLS | Use provider's published protocol; rotate/manage keys centrally at scale |
 | React + TypeScript | Interactive multi-route portfolio product with typed API boundary | Server-rendered HTML/other UI frameworks | SSR when search/indexing, first paint or server-side data access justifies complexity |
-| Docker + GitHub Actions | Reproducible image and repeatable checks | VM scripts/other CI | Match platform and team operations, but still test the chosen artifact |
-| Separate hosted worker/provider | Isolates processes and private traffic in portfolio plan | Single combined service or managed queue | Select based on reliability, cost, scaling and process lifecycle requirements |
+| GitHub Actions CI + Docker configuration | CI gives repeatable quality gates; Dockerfile/Compose define a portable runtime recipe but have not been built or run | VM scripts/other CI; buildpack or managed runtime | Choose the deployment mechanism the team can operate, then test the actual packaged artifact |
+| Separate API, worker and mock processes | Separates request handling, background work and provider simulation; the local worker is a separate process and Compose/Render describe multi-service topology | Single combined process or managed queue | Separate services when lifecycle, scaling or failure isolation justifies the operational cost; hosted topology still needs deployment validation |
 
 Answer shape: name the constraint, compare two plausible options, explain the choice and what evidence would make you change it. Avoid “X is always best.”
+
+**Evidence boundary:** GitHub Actions run [48520519723](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48520519723) passed the configured CI jobs on commit `c62f63b`. It does not build or deploy the Docker image. Docker/Compose and Render entries above describe repository configuration; no cloud service or public URL is verified.
