@@ -14,11 +14,12 @@ This is a source-grounded guide, not a claim that the learner has mastered the m
 8. [Distributed systems and worker reliability](09-distributed-systems.md)
 9. [External API integration](10-api-integration.md)
 10. [Authentication, authorization and webhooks](11-security-and-webhooks.md)
-11. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
-12. [150-question bank](19-interview-question-bank.md)
-13. [Verified resume material](20-resume-bullets.md)
-14. [Knowledge tracker](24-knowledge-tracker.md)
-15. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
+11. [Frontend and product engineering](12-frontend-engineering.md)
+12. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
+13. [150-question bank](19-interview-question-bank.md)
+14. [Verified resume material](20-resume-bullets.md)
+15. [Knowledge tracker](24-knowledge-tracker.md)
+16. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
 
 ## Existing verified evidence
 
