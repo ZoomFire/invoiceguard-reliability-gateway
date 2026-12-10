@@ -40,7 +40,7 @@
 ## Phase 8 testing and performance
 
 - Test DB is `invoiceguard_test`; never aim tests at `invoiceguard_dev`. Migration rebuild was scoped to test DB only.
-- `pytest`: Phase 10 audit rerun 66 passed in 30.58 s; source coverage 80% overall (worker 58%, provider submissions 25%).
+- `pytest`: latest Phase 10 validation refresh 66 passed in 43.40 s; source coverage 80% overall (worker 58%, provider submissions 25%).
 - Vitest: 7 tests; checks API client, cents arithmetic, public navigation, Escape, theme, and protected gate. Not full E2E.
 - OpenAPI operations: 16. Loopback benchmark same-key concurrency 100: 100 HTTP 201, 1 invoice/job/idempotency claim, 99 replays.
 - At concurrency 100: mean 799.41 ms, p50 801.60 ms, p95 1,184.93 ms, p99 1,187.59 ms, throughput 70.42 req/s. One local run, not capacity/SLO.

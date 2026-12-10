@@ -159,6 +159,14 @@ This single small sample showed two processes slower than one, likely dominated 
 - This is local PostgreSQL + ephemeral loopback mock evidence. No real provider, container, cloud, or public URL was involved.
 - Frontend audit rerun: `npm test` — **7 passed** across 2 files; `npm run typecheck`, `npm run lint`, and `npm run build` passed. The build produced JS 412.92 kB (123.23 kB gzip), CSS 66.65 kB (13.71 kB gzip), and index 1.27 kB (0.58 kB gzip).
 
+## Phase 10 validation refresh
+
+- Before running backend tests, settings were parsed without printing credentials. Both `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL` resolved to host `127.0.0.1`, database `invoiceguard_test`. The test fixture truncates tables in this database, so this check is required before a test run.
+- The workspace-local PostgreSQL cluster was stopped initially. To avoid the setup helper's additional role grants in `invoiceguard_dev`, the existing local cluster was started directly with `pg_ctl`; no development migration or development-table operation was run.
+- `.venv\Scripts\python.exe -m coverage run --source=app,mock_provider -m pytest -q` — **66 passed, 0 failed in 43.40 seconds**. Coverage was **80%** (1,946 statements; 389 missed). A preceding attempt while PostgreSQL was stopped produced fixture connection errors and was interrupted; it is not counted as a test result.
+- `npm --prefix web test` — **7 passed** across 2 files in 3.78 seconds.
+- PostgreSQL was stopped afterward, restoring its initial state; a socket check confirmed `127.0.0.1:55432` was closed. No production or development database data was modified by this verification.
+
 ## CI portability follow-up
 
 The first public GitHub Actions run (`48497214482`, commit `770c5cd`) passed the frontend job and backend lint, type checking, dependency validation, and migrations, but its PostgreSQL suite had **64 passed and 2 failed**. Both failing outage tests replaced the local-only port `55432`; CI PostgreSQL uses port `5432`, so they accidentally connected to a healthy service. A shared test helper now selects an unused loopback port. The affected tests pass locally (**2 passed**), and the full local regression passes (**66 passed in 44.60 seconds**); Ruff and Pyright pass. The corrected commit `28cdeb9` is verified by green GitHub Actions run [48499355306](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48499355306): frontend job passed; backend suite had **66 passed in 19.07 seconds**, and coverage reported **81%** (2,112 statements; 399 missed). The local coverage result remains the separate earlier 80% measurement (1,946 statements; 389 missed).

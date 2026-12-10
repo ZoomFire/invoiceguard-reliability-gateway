@@ -6,10 +6,12 @@
 
 Repository: https://github.com/ZoomFire/invoiceguard-reliability-gateway
 
-- Built a typed invoice API with PostgreSQL-backed idempotency and transactional invoice/job creation; an isolated 100-request same-key run produced one invoice, one job, and 99 replay responses.
-- Implemented a durable worker workflow with leases, fencing, classified retries, and reconciliation for uncertain mock-provider outcomes; verified acceptance-timeout recovery through local PostgreSQL and HTTP integration tests.
-- Added scoped API-key authorization and signed webhook receipt with deduplication, replay-window checks, tenant mapping, and out-of-order event protection; covered critical paths in automated tests.
-- Shipped a React/TypeScript product site and operations workspace; 66 backend tests and 7 frontend tests passed locally, with 80% backend statement coverage; cloud deployment remains unverified.
+- Built a typed FastAPI invoice gateway with PostgreSQL-backed idempotency and atomic invoice/job persistence; one 100-client local burst returned 100/100 successes, created one invoice/job, and replayed 99 requests.
+- Implemented a PostgreSQL-backed worker with `SKIP LOCKED`, expiring leases, fencing tokens, bounded retries, and reconciliation; integration tests validated mock timeout recovery without duplicate provider submission.
+- Secured tenant APIs with scoped API-key digests and HMAC-signed webhook processing, adding deduplication, replay-window validation, and ordering guards tested across automated security and concurrent-delivery scenarios.
+- Shipped a React/TypeScript product site and key-gated operations workspace; verified 66 backend and 7 frontend tests, 80% statement coverage, and a 1,185-ms p95 on one local 100-client same-key burst.
+
+Metric context: the p95 figure rounds 1,184.93 ms from a single loopback benchmark at 100 concurrent clients using one idempotency key. Throughput was 70.42 responses/s in that run; neither value is a production SLO or capacity claim.
 
 ## Backend Engineer
 

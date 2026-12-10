@@ -2,7 +2,7 @@
 
 ## Current evidence
 
-Phase 10 rerun: 66 backend PostgreSQL tests passed in 30.58 s; 80% statement coverage (1,946 measured statements; 389 missed); 7 frontend tests passed in two files; frontend typecheck, lint and build passed in the prior Phase 9 verification. A 100-request same-key local benchmark verified one invoice/job/idempotency claim and 99 replays. Full limitations and environment are in [TEST_REPORT.md](../docs/TEST_REPORT.md).
+Latest Phase 10 validation refresh: 66 backend PostgreSQL tests passed in 43.40 s; 80% statement coverage (1,946 measured statements; 389 missed); 7 frontend tests passed in two files. Frontend typecheck, lint and build passed in the prior Phase 9 verification. A 100-request same-key local benchmark verified one invoice/job/idempotency claim and 99 replays. Full limitations and environment are in [TEST_REPORT.md](../docs/TEST_REPORT.md).
 
 ## Interview answer: what does 80% coverage mean?
 
