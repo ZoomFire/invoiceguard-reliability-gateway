@@ -36,8 +36,8 @@ Analogy: a courier counter gives you a receipt once the parcel is registered, wh
 
 Hinglish cue: pehle problem, phir atomic DB transaction, phir async worker, phir timeout par lookup. Mock provider aur deployment limitation khud clearly bolna.
 
-## Active recall — question 1 of 5
+## Active recall — question 1 of 5 (pending)
 
 **Imagine ERP ko `queued` response mila aur provider request timeout ho gayi. Duplicate invoice se bachne ke liye InvoiceGuard kaunsa next step leta hai, aur kyun?**
 
-Answer in your own words. I’ll review it, then ask question 2.
+Hint from `app/worker.py::_handle_status_result`: `accepted` completes; `pending` schedules another reconciliation lookup; only a provider-contractually definitive `not_found` schedules a safe retry. An inconclusive lookup stays in reconciliation. Explain why this avoids duplicate external submissions. Then answer the question in your own words; the learner tracker remains **Introduced** until you do, and I’ll review it before asking question 2.
