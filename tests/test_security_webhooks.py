@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 import httpx
 import uvicorn
 
@@ -23,7 +24,7 @@ from app.db.session import create_database_engine, create_session_factory
 from app.main import create_app
 from app.repositories.webhooks import SqlAlchemyWebhookRepository
 from app.repositories.jobs import SqlAlchemyJobRepository
-from tests.conftest import DatabaseFixture, auth_headers
+from tests.conftest import DatabaseFixture, auth_headers, unused_loopback_port
 from tests.test_api import valid_invoice
 from mock_provider.main import create_mock_app, webhook_receiver_is_allowed
 
@@ -334,7 +335,8 @@ def test_database_unavailable_during_receipt_is_not_acknowledged(database: Datab
     monkeypatch.setattr(get_settings(), "mock_webhook_secret", secret)
     test_url = get_settings().test_database_url
     assert test_url
-    unavailable_engine = create_database_engine(test_url.replace(":55432/", ":55433/"))
+    unavailable_url = make_url(test_url).set(port=unused_loopback_port())
+    unavailable_engine = create_database_engine(unavailable_url.render_as_string(hide_password=False))
     try:
         app = create_app(repository=database.repository)
         app.state.webhook_repository = SqlAlchemyWebhookRepository(unavailable_engine, create_session_factory(unavailable_engine))

@@ -11,6 +11,6 @@ Do not read an answer key first. For each scenario, say: observed symptom, first
 7. Duplicate webhook callback returns 200 rather than 202. Why is that a safe acknowledgement?
 8. Workspace shows a 403 for metrics but invoice list works. Which scope differs?
 9. Container API starts but `/ready` is 503. Which startup dependency may be absent?
-10. CI test job cannot connect to PostgreSQL. What service health and URL checks would you make?
+10. On GitHub Actions, two outage tests fail: readiness returns 200 and webhook receipt returns 401, although they pass locally. Compare the CI PostgreSQL port, test URL construction, and expected failure path before changing application code.
 
-Scenarios 1–8 refer to implemented local paths; scenarios 9–10 are deployment/CI diagnostics for configurations that have not yet run. No destructive step should target a non-test database.
+Scenarios 1–8 refer to implemented local paths; scenario 9 is a Docker diagnostic for an unexecuted container setup; scenario 10 is based on the actual first GitHub Actions run and its corrected test fix. No destructive step should target a non-test database.

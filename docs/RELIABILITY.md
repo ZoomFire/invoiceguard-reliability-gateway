@@ -104,7 +104,7 @@ The demo mock process stores provider records in its own SQLite database, indepe
 - **10,000 invoice requests/day:** arithmetic average is about 0.116 requests/second, but real traffic is bursty. The local burst experiment is not a capacity guarantee; test expected burst shape and broader DB workload before production sizing.
 - **Temporary PostgreSQL outage:** readiness is 503 and create operations cannot commit; callers should retry with the same key once the service is ready. The test suite retains Phase 2 outage handling.
 - **Network timeout:** outcome is ambiguous; use the same key and unchanged payload. The database decides whether the retry creates or replays.
-- **Remote provider timeout:** not solved by this local transaction. Later provider integration needs durable job/outbox state, provider-supported keys where available, and reconciliation.
+- **Remote provider timeout:** not solved by the invoice-creation transaction. The current worker persists a durable job/submission, marks ambiguous outcomes, and reconciles by stable reference before a repeat call when the adapter supports lookup. A real provider still needs a verified idempotency/status contract; InvoiceGuard does not provide general exactly-once external effects.
 
 ---
 

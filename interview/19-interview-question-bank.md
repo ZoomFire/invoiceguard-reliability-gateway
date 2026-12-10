@@ -185,7 +185,7 @@ References: [Dockerfile](../Dockerfile), [Compose](../docker-compose.yml), [CI](
 137. **What is CI? (E)** EN: Automated checks run on code changes to catch regressions before merge/release. HI: Push/PR par repeatable tests. Follow-up: Has this workflow run on GitHub? Ref: report; E.
 138. **Why least workflow permissions? (M)** EN: Reduce what CI token can change if a job is compromised. HI: Pipeline ko jitni permission chahiye utni hi. Follow-up: What permission is configured? Ref: ci.yml; M.
 139. **Why advisory lock migrations? (H)** EN: Serialize concurrent schema migration attempts across app services. HI: API/worker dono deploy par ek hi time schema na badlein. Follow-up: Which lock type? Ref: migration script; H.
-140. **What blocks deployment today? (E)** EN: No Docker CLI, no Git remote/GitHub run, and no approved cloud provisioning; no public URL exists. HI: Config ready hai, runtime/remote/paid infra verify nahi. Follow-up: What must be verified next? Ref: deployment report; E.
+140. **What blocks deployment today? (E)** EN: Docker is unavailable and cloud provisioning has not been approved. The public GitHub repo is configured, but its first Actions run failed two outage tests due to a fixed-port assumption; corrected tests pass locally and await rerun. No public service URL exists. HI: Repo public hai; first CI mein port assumption mila, fix local pass hua, remote rerun pending. Follow-up: What must be verified next? Ref: deployment report; E.
 
 ## Product engineering — 10
 

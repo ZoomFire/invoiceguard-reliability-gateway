@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+import socket
 
 import pytest
 from sqlalchemy import Engine, text
@@ -12,6 +13,13 @@ from app.core.auth import issue_api_key
 from app.db.models import DEFAULT_TENANT_ID
 from app.db.session import create_database_engine, create_session_factory
 from app.repositories.invoices import SqlAlchemyInvoiceRepository
+
+
+def unused_loopback_port() -> int:
+    """Return an ephemeral loopback port for a test that needs a closed listener."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
 @dataclass

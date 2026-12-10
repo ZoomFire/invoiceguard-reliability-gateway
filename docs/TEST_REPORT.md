@@ -159,3 +159,7 @@ This single small sample showed two processes slower than one, likely dominated 
 - This is local PostgreSQL + ephemeral loopback mock evidence. No real provider, container, cloud, or public URL was involved.
 - Frontend audit rerun: `npm test` — **7 passed** across 2 files; `npm run typecheck`, `npm run lint`, and `npm run build` passed. The build produced JS 412.92 kB (123.23 kB gzip), CSS 66.65 kB (13.71 kB gzip), and index 1.27 kB (0.58 kB gzip).
 
+## CI portability follow-up
+
+The first public GitHub Actions run (`48497214482`, commit `770c5cd`) passed the frontend job and passed backend lint, type checking, dependency validation, and migrations, but its PostgreSQL suite had **64 passed and 2 failed**. Both failing outage tests replaced the local-only port `55432`; the CI PostgreSQL service uses port `5432`, so they accidentally connected to the healthy service. The tests now select an unused loopback port through a shared test helper. The two affected tests pass locally (**2 passed**), and a full local regression passes (**66 passed in 44.60 seconds**); Ruff and Pyright pass. A coverage run was not repeated after this test-only change, so the latest measured coverage remains the prior 80% result above. GitHub rerun result is pending.
+

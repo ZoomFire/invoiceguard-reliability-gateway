@@ -4,6 +4,8 @@
 
 **InvoiceGuard — Independent Portfolio Project** | Python, FastAPI, PostgreSQL, SQLAlchemy, React, TypeScript
 
+Repository: https://github.com/ZoomFire/invoiceguard-reliability-gateway
+
 - Built a typed invoice API with PostgreSQL-backed idempotency and transactional invoice/job creation; an isolated 100-request same-key run produced one invoice, one job, and 99 replay responses.
 - Implemented a durable worker workflow with leases, fencing, classified retries, and reconciliation for uncertain mock-provider outcomes; verified acceptance-timeout recovery through local PostgreSQL and HTTP integration tests.
 - Added scoped API-key authorization and signed webhook receipt with deduplication, replay-window checks, tenant mapping, and out-of-order event protection; covered critical paths in automated tests.

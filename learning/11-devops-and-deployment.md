@@ -105,11 +105,11 @@ Migrations are a one-shot service and API/worker wait for completion. `scripts/m
 
 ## Lesson 5 — CI/CD and GitHub Actions
 
-Git working tree has edits; staging area is the next commit selection; commit is a local snapshot; remote (`origin`) is another Git repository; push sends commits, fetch reads remote refs, pull fetches plus integrates. Branch isolates work; PR gives review and check results. Current checkout has no remote.
+Git working tree has edits; staging area is the next commit selection; commit is a local snapshot; remote (`origin`) is another Git repository; push sends commits, fetch reads remote refs, pull fetches plus integrates. Branch isolates work; PR gives review and check results. This project is published at `https://github.com/ZoomFire/invoiceguard-reliability-gateway`; the current local branch tracks `origin/main`.
 
 Continuous Integration runs checks automatically on pushes/PRs. Continuous Delivery keeps every change deployable but waits for approval; Continuous Deployment automatically ships passing changes. GitHub Actions workflow is YAML: event → jobs → steps; runner is temporary VM; service container starts Postgres; artifact can be a build output (none uploaded here); cache reuses downloaded packages. `permissions: contents: read` minimizes token access. No deploy secrets are configured, and untrusted PR jobs do not receive them.
 
-Our `.github/workflows/ci.yml` runs backend integration tests against disposable PostgreSQL and frontend typecheck/lint/Vitest/build. Local checks do not prove the GitHub runner works; the workflow must run after the repository is connected. Render `autoDeployTrigger: checksPass` waits for linked CI checks, but cloud deploy has not been triggered.
+Our `.github/workflows/ci.yml` runs backend integration tests against disposable PostgreSQL and frontend typecheck/lint/Vitest/build. The first GitHub run passed frontend but exposed two outage-test assumptions about the local PostgreSQL port; tests now use a dynamically chosen unused port and pass locally, pending remote rerun. Render `autoDeployTrigger: checksPass` waits for linked CI checks, but cloud deploy has not been triggered.
 
 ## Lesson 6 — migrations, health, monitoring, rollback
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-No container build, cloud provisioning or public deployment was performed. Docker and Docker Compose are not installed in the available Windows environment; Git remote is absent; the paid Render topology requires billing approval. Therefore there is no image size, cloud URL, deployed latency or deployment smoke-test result to report.
+No container build, cloud provisioning or public deployment was performed. Docker and Docker Compose are not installed in the available Windows environment; the public GitHub remote is configured, but its first Actions run failed two outage tests due to a local-port assumption. The corrected tests pass locally; a new remote CI result is pending. The paid Render topology requires billing approval. Therefore there is no image size, cloud URL, deployed latency or deployment smoke-test result to report.
 
 ## Verified before container work
 

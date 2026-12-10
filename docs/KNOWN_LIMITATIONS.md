@@ -27,7 +27,7 @@ This file describes the current repository state after Phases 0–9. “Implemen
 
 ## Deployment and scale
 
-- `Dockerfile`, Compose, GitHub Actions, and Render Blueprint exist, but Docker image build/start and hosted CI have not been executed. There is no configured Git remote, cloud resource, or verified deployment URL.
+- `Dockerfile`, Compose, GitHub Actions, and Render Blueprint exist. Docker image build/start is unverified. The public GitHub remote is configured; first Actions run passed frontend checks but failed two backend outage tests due to a fixed-port assumption. Tests now allocate an unused port and pass locally; GitHub rerun is pending. No cloud resource or verified deployment URL exists.
 - `APP_ENV=production` intentionally fails closed because no real provider adapter and production-safe worker configuration exist. The Render plan is a portfolio target, not enterprise production architecture.
 - The mock provider's planned persistent SQLite disk is single-writer state and limits horizontal scaling/zero-downtime replacement for that service.
 - Performance numbers are bounded local experiments on a single host and synthetic workload. They do not establish production capacity, SLOs, or customer-facing latency.

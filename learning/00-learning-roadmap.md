@@ -24,11 +24,11 @@ Each phase introduces a real-life analogy, a simple definition, an internal flow
 
 ## Phase 10 plan — interview on 2026-12-17
 
-There are eight preparation days from Dec 9 through Dec 16, 2026. This is a focused revision plan, not a promise to master every listed topic in eight days. Each day includes active recall, hands-on practice and a short review; adjust based on quiz results.
+The original plan had eight preparation days from Dec 9 through Dec 16, 2026. As of Dec 10, Dec 9 is past; use the remaining seven days (Dec 10–16) as a focused revision plan, not a promise to master every topic. Each day includes active recall, hands-on practice and a short review; adjust based on quiz results.
 
 | Date | Focus | Practice/output |
 |---|---|---|
-| Dec 9 | Business problem, product pitch, repo map | Explain InvoiceGuard in 30–60 seconds; identify mock/deployment boundaries |
+| Dec 9 | Business problem, product pitch, repo map | Past: explain InvoiceGuard in 30–60 seconds; identify mock/deployment boundaries |
 | Dec 10 | Python, FastAPI, HTTP and REST | Trace one route; solve one small validation/API exercise |
 | Dec 11 | PostgreSQL, SQL, transactions, decimals | Do 5 SQL prompts and explain rollback/NUMERIC |
 | Dec 12 | Idempotency, concurrency and race conditions | Explain same-key replay and draw concurrent transaction timeline |

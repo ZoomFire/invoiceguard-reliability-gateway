@@ -1,16 +1,16 @@
 # Phase 9 release checklist
 
-Status applies to this checkout as of 9 December 2026. `PASS` means verified locally; `BLOCKED` means external or Docker validation is still required.
+Status applies to this checkout as of 10 December 2026. `PASS` means verified locally; `BLOCKED` means external or Docker validation is still required.
 
 | Check | Status | Evidence |
 |---|---|---|
-| Backend tests | PASS (Phase 8 baseline) | 62 PostgreSQL-backed tests passed; rerun after Phase 9 edits required. |
-| Frontend tests | PASS (Phase 8 baseline) | 7 Vitest tests passed; rerun after Phase 9 edits required. |
-| Type checking / lint / production build | PASS (Phase 8 baseline) | Prior verified; Docker image build itself remains unavailable. |
+| Backend tests | PASS locally; CI rerun pending | 66 PostgreSQL-backed tests pass locally after replacing fixed outage-test ports; first GitHub Actions run failed those two port assumptions. |
+| Frontend tests | PASS locally and in first CI run | 7 Vitest tests; first GitHub Actions frontend job passed. |
+| Type checking / lint / production build | PASS locally and in first CI run | Ruff/Pyright pass locally; GitHub backend lint/type and frontend type/lint/build all passed. Docker image build remains unavailable. |
 | Integration tests | PASS locally | PostgreSQL, provider simulator and webhook integration paths; cloud not tested. |
 | Docker image build | BLOCKED | Docker CLI/engine is not installed in this environment. |
 | Compose startup and service communication | BLOCKED | Requires Docker Desktop; manifests prepared, not executed. |
-| GitHub repository and Actions | BLOCKED | No Git remote configured; workflow file added but not run by GitHub. |
+| GitHub repository and Actions | PARTIAL | Public remote is configured; first Actions run passed frontend and failed two backend outage tests due to a fixed-port assumption. Corrected tests pass locally; rerun is pending. |
 | Hosting account / billing approval | BLOCKED | No infrastructure provisioned; paid baseline estimated, no billing enabled. |
 | Cloud startup / managed PostgreSQL / migrations | BLOCKED | Render Blueprint is prepared, no resources exist. |
 | Background worker / private provider in cloud | BLOCKED | Local Compose/Render configuration prepared, not run. |

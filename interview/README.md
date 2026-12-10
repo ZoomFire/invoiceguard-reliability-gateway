@@ -18,6 +18,7 @@ This is a source-grounded guide, not a claim that the learner has mastered the m
 - [Capability matrix](../docs/PROJECT_CAPABILITY_MATRIX.md)
 - [Test and benchmark report](../docs/TEST_REPORT.md)
 - [Architecture](../docs/ARCHITECTURE.md)
+- [Current Phase 10 architecture atlas](../docs/PHASE_10_ARCHITECTURE_ATLAS.md)
 - [Known limitations](../docs/KNOWN_LIMITATIONS.md)
 - [Phase requirements 0–9](../docs/phases/)
 

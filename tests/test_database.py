@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import inspect, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
@@ -15,6 +16,7 @@ from app.main import create_app
 from app.repositories.invoices import SqlAlchemyInvoiceRepository
 from tests.conftest import DatabaseFixture
 from tests.conftest import auth_headers
+from tests.conftest import unused_loopback_port
 
 
 def invoice_payload(reference: str = "INV-DB-001") -> dict:
@@ -124,8 +126,8 @@ def test_failed_invoice_item_insert_rolls_back_invoice_header(database: Database
 def test_database_readiness_failure_is_reported_as_503() -> None:
     settings = get_settings()
     assert settings.test_database_url
-    unavailable_url = settings.test_database_url.replace(":55432/", ":55433/")
-    engine = create_database_engine(unavailable_url)
+    unavailable_url = make_url(settings.test_database_url).set(port=unused_loopback_port())
+    engine = create_database_engine(unavailable_url.render_as_string(hide_password=False))
     repository = SqlAlchemyInvoiceRepository(engine, create_session_factory(engine))
     try:
         with TestClient(create_app(repository=repository)) as client:
