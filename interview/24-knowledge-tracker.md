@@ -17,6 +17,8 @@ Allowed states: **Not studied**, **Introduced**, **Understood**, **Practiced**, 
 | Auth/security/webhooks | `app/core/auth.py`, `app/repositories/webhooks.py` | Implemented/tested locally | Not studied | — | — | — | Yes |
 | React/TypeScript/product | `web/src/` | Implemented/tested locally | Not studied | — | — | — | Yes |
 | Testing/performance | `tests/`, `docs/TEST_REPORT.md` | Local tests/benchmarks verified | Not studied | defend limits pending | — | — | Yes |
-| Docker/CI/deployment | `Dockerfile`, `.github/workflows/ci.yml`, `render.yaml` | Config prepared, execution blocked | Not studied | — | — | — | Yes |
+| Docker/CI/deployment | `interview/14-devops-and-deployment.md`, `Dockerfile`, `.github/workflows/ci.yml`, `render.yaml` | CI verified; Docker/cloud configuration not execution-verified | Not studied | explain configured vs executed vs deployed | — | — | Yes |
 | System design | `interview/15-system-design.md` | Hypothetical design exercise only | Not studied | learner design pending | — | — | Yes |
+| Debugging / live coding | `interview/17-debugging-scenarios.md`, `18-live-coding-exercises.md` | Scenarios grounded in local code and tests; exercises are prompts, not completed work | Not studied | one evidence-first diagnosis and one scratch implementation pending | — | — | Yes |
+| Project communication / resume | `interview/20-resume-bullets.md`, `21-project-pitches.md`, `22-live-demo-script.md` | Claims tied to verified local evidence and stated limits | Not studied | deliver a 60-second pitch and defend one metric pending | — | — | Yes |
 | AI-assisted ownership | Phase 10 interview lessons | Human understanding not yet assessed | Not studied | ownership answer pending | — | — | Yes |
