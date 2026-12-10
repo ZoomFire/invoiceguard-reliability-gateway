@@ -16,11 +16,12 @@ This is a source-grounded guide, not a claim that the learner has mastered the m
 10. [Authentication, authorization and webhooks](11-security-and-webhooks.md)
 11. [Frontend and product engineering](12-frontend-engineering.md)
 12. [Testing, debugging and performance](13-testing-and-performance.md)
-13. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
-14. [150-question bank](19-interview-question-bank.md)
-15. [Verified resume material](20-resume-bullets.md)
-16. [Knowledge tracker](24-knowledge-tracker.md)
-17. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
+13. [DevOps, CI/CD and deployment](14-devops-and-deployment.md)
+14. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
+15. [150-question bank](19-interview-question-bank.md)
+16. [Verified resume material](20-resume-bullets.md)
+17. [Knowledge tracker](24-knowledge-tracker.md)
+18. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
 
 ## Existing verified evidence
 
