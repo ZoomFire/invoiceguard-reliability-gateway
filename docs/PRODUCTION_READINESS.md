@@ -21,7 +21,7 @@
 | Playground scenarios | BLOCKED for browser execution | UI route rendered, but scenario calls were not triggered from browser. Backend integration tests cover controlled mock outcomes. |
 | Responsive layout | PASS for overflow checks | 160 route/viewport combinations at eight widths: no horizontal overflow after targeted mobile flex fix. Not a complete visual regression suite. |
 | Accessibility | BLOCKED / partial | Semantic patterns and 7 component tests; no axe, contrast, screen-reader or complete keyboard audit. |
-| Automated tests | PASS with coverage caveat | Backend 67 passed locally; frontend 7 passed. Backend statement coverage 80%; worker 58%, provider submissions 25%. CI run `48500928270` separately recorded 66 backend tests and 81% coverage. |
+| Automated tests | PASS with coverage caveat | Backend 67 passed locally; frontend 7 passed. Backend statement coverage 80%; worker 58%, provider submissions 25%. CI run `48509978216` recorded 67 backend tests in 18.78 seconds and 81% coverage on its CI denominator. |
 | Load/performance | PASS as bounded local measurement | HTTP same-key concurrency 1–100 with verified PostgreSQL invariants; no production capacity/SLO claim. |
 | Frontend bundle/build | PASS | TypeScript, lint, Vitest, Vite build all pass. JS 412.92 kB raw / 123.23 kB gzip. |
 | Dependency checks | PARTIAL | `npm audit`: 0 advisories; Phase 9 Ruff/Pyright and `pip check` pass. `pip-audit`/Bandit vulnerability scans remain unrun. |
@@ -38,4 +38,4 @@
 4. Add automated browser E2E against isolated API+worker+provider test services, complete accessible keyboard/contrast validation, and production-config smoke tests.
 5. Add Python dependency/static scans and review full commit history for secrets with a dedicated scanner.
 
-Phase 9 configuration is prepared but not executed: Docker is unavailable and no cloud resources exist. GitHub Actions run `48499355306` passed both jobs after fixing the two outage-test port assumptions. The Render architecture requires paid services; no deployed URL is claimed. Latest local and CI evidence is recorded in [TEST_REPORT.md](TEST_REPORT.md).
+Phase 9 configuration is prepared but not executed: Docker is unavailable and no cloud resources exist. GitHub Actions run [48509978216](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48509978216) passed backend and frontend jobs on `5639d47`; backend recorded 67 tests in 18.78 seconds and 81% coverage. The Render architecture requires paid services; no deployed URL is claimed. Latest local and CI evidence is recorded in [TEST_REPORT.md](TEST_REPORT.md).

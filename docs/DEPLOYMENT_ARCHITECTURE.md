@@ -36,4 +36,4 @@ This is not an enterprise financial production design. There is no real provider
 
 ## Deployment status
 
-Architecture and infrastructure-as-code are prepared, but nothing has been provisioned. GitHub Actions is green on `28cdeb9` after correcting two fixed-port test assumptions. Docker is not installed, and Render billing/provisioning has not been approved. See [hosting comparison](HOSTING_COMPARISON.md), [release checklist](RELEASE_CHECKLIST.md), and [deployment test report](DEPLOYMENT_TEST_REPORT.md).
+Architecture and infrastructure-as-code are prepared, but nothing has been provisioned. GitHub Actions run [48509978216](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48509978216) passed on `5639d47` (67 backend tests, 81% CI coverage). Docker is not installed, and Render billing/provisioning has not been approved. See [hosting comparison](HOSTING_COMPARISON.md), [release checklist](RELEASE_CHECKLIST.md), and [deployment test report](DEPLOYMENT_TEST_REPORT.md).

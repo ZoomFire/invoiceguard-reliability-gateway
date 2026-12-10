@@ -4,7 +4,7 @@
 
 `Dockerfile` contains a React build stage, Python dependency builder, and non-root runtime image shared by API/worker/mock processes. `docker-compose.yml` describes PostgreSQL, mock provider, locked migration, API and worker. `.github/workflows/ci.yml` describes PostgreSQL-backed backend quality/tests and frontend tests/build. `render.yaml` describes a paid portfolio topology.
 
-These are configuration artifacts. Docker is not installed and no image has been built. GitHub Actions run `48499355306` passed both jobs after two backend outage tests were changed to select unused ports dynamically. No cloud service or public URL exists. `APP_ENV=production` deliberately fails closed.
+These are configuration artifacts. Docker is not installed and no image has been built. GitHub Actions run `48509978216` passed both jobs on `5639d47`; backend recorded 67 tests and 81% coverage. No cloud service or public URL exists. `APP_ENV=production` deliberately fails closed.
 
 ## Interview answer: what is CI vs deployment?
 

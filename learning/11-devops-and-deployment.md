@@ -109,7 +109,7 @@ Git working tree has edits; staging area is the next commit selection; commit is
 
 Continuous Integration runs checks automatically on pushes/PRs. Continuous Delivery keeps every change deployable but waits for approval; Continuous Deployment automatically ships passing changes. GitHub Actions workflow is YAML: event → jobs → steps; runner is temporary VM; service container starts Postgres; artifact can be a build output (none uploaded here); cache reuses downloaded packages. `permissions: contents: read` minimizes token access. No deploy secrets are configured, and untrusted PR jobs do not receive them.
 
-Our `.github/workflows/ci.yml` runs backend integration tests against disposable PostgreSQL and frontend typecheck/lint/Vitest/build. The first GitHub run exposed two outage-test assumptions about the local PostgreSQL port; after switching to a dynamically chosen unused port, run `48499355306` passed both jobs. Render `autoDeployTrigger: checksPass` waits for linked CI checks, but cloud deploy has not been triggered.
+Our `.github/workflows/ci.yml` runs backend integration tests against disposable PostgreSQL and frontend typecheck/lint/Vitest/build. The first GitHub run exposed two outage-test assumptions about the local PostgreSQL port; after switching to a dynamically chosen unused port, current run `48509978216` passed both jobs on `5639d47` with 67 backend tests. Render `autoDeployTrigger: checksPass` waits for linked CI checks, but cloud deploy has not been triggered.
 
 ## Lesson 6 — migrations, health, monitoring, rollback
 

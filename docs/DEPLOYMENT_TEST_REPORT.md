@@ -2,7 +2,7 @@
 
 ## Status
 
-No container build, cloud provisioning or public deployment was performed. Docker and Docker Compose are not installed in the available Windows environment. GitHub Actions run [48499355306](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48499355306) now passes both CI jobs after the outage tests were made port-independent. The paid Render topology requires billing approval. Therefore there is no image size, cloud URL, deployed latency or deployment smoke-test result to report.
+No container build, cloud provisioning or public deployment was performed. Docker and Docker Compose are not installed in the available Windows environment. GitHub Actions run [48509978216](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48509978216) on `5639d47` passed both CI jobs: backend 67 tests and 81% coverage; frontend checks/build also passed. The paid Render topology requires billing approval. Therefore there is no image size, cloud URL, deployed latency or deployment smoke-test result to report.
 
 ## Verified before container work
 
