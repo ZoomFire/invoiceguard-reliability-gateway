@@ -8,20 +8,23 @@ This is a source-grounded guide, not a claim that the learner has mastered the m
 2. [Business domain](02-business-domain.md)
 3. [Codebase navigation](03-codebase-navigation.md)
 4. [Complete request flow](04-complete-request-flow.md)
-5. [FastAPI, REST and HTTP](06-fastapi-interview.md)
-6. [PostgreSQL/database engineering](08-database-engineering.md)
-7. [SQL practice](07-sql-practice.md) — attempt the query prompts before requesting solutions.
-8. [Distributed systems and worker reliability](09-distributed-systems.md)
-9. [External API integration](10-api-integration.md)
-10. [Authentication, authorization and webhooks](11-security-and-webhooks.md)
-11. [Frontend and product engineering](12-frontend-engineering.md)
-12. [Testing, debugging and performance](13-testing-and-performance.md)
-13. [DevOps, CI/CD and deployment](14-devops-and-deployment.md)
-14. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
-15. [150-question bank](19-interview-question-bank.md)
-16. [Verified resume material](20-resume-bullets.md)
-17. [Knowledge tracker](24-knowledge-tracker.md)
-18. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
+5. [Python backend interview](05-python-interview.md)
+6. [FastAPI, REST and HTTP](06-fastapi-interview.md)
+7. [PostgreSQL/database engineering](08-database-engineering.md)
+8. [SQL practice](07-sql-practice.md) — attempt the query prompts before requesting solutions.
+9. [Distributed systems and worker reliability](09-distributed-systems.md)
+10. [External API integration](10-api-integration.md)
+11. [Authentication, authorization and webhooks](11-security-and-webhooks.md)
+12. [Frontend and product engineering](12-frontend-engineering.md)
+13. [Testing, debugging and performance](13-testing-and-performance.md)
+14. [DevOps, CI/CD and deployment](14-devops-and-deployment.md)
+15. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
+16. [Debugging scenarios](17-debugging-scenarios.md) — state evidence and safe checks before diagnosing.
+17. [Live coding exercises](18-live-coding-exercises.md)
+18. [150-question bank](19-interview-question-bank.md)
+19. [Verified resume material](20-resume-bullets.md)
+20. [Knowledge tracker](24-knowledge-tracker.md)
+21. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
 
 ## Existing verified evidence
 
