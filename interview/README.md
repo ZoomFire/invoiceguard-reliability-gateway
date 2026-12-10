@@ -39,6 +39,15 @@ This is a source-grounded guide, not a claim that the learner has mastered the m
 - [Known limitations](../docs/KNOWN_LIMITATIONS.md)
 - [Phase requirements 0–9](../docs/phases/)
 
+## Detailed learning notes
+
+These notes provide longer lessons and history behind the interview guide. Treat current source and verification reports as authoritative where a historical example differs.
+
+- Foundations: [roadmap](../learning/00-learning-roadmap.md), [internet and networking](../learning/01-internet-and-networking.md), [Python backend](../learning/02-python-backend.md), [REST APIs](../learning/03-rest-api.md).
+- Persistence and reliability: [database fundamentals](../learning/04-database-fundamentals.md), [concurrency/idempotency](../learning/05-concurrency-and-idempotency.md), [provider integration](../learning/06-provider-integration.md), [distributed systems](../learning/07-distributed-systems.md), [webhooks/security](../learning/08-webhooks-and-security.md).
+- Product and operations: [frontend engineering](../learning/09-frontend-engineering.md), [testing/performance](../learning/10-testing-and-performance.md), [DevOps/deployment](../learning/11-devops-and-deployment.md), [system design](../learning/12-system-design.md).
+- Practice and reference: [interview questions](../learning/13-interview-questions.md), [debugging journal](../learning/14-debugging-journal.md), [technical glossary](../learning/15-technical-glossary.md), [learning progress](../learning/16-learning-progress.md), [code walkthrough](../learning/17-code-walkthrough.md), and [revision cheatsheet](../learning/18-revision-cheatsheet.md).
+
 ## Learning rule
 
 Question batches are presented interactively in chat, one question at a time. Written answers are study material only; “Understood”, “Practiced”, and “Interview-ready” require the learner to demonstrate the skill.
