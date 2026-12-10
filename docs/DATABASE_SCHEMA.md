@@ -1,6 +1,6 @@
 # InvoiceGuard database schema
 
-## Phase 2 entity relationship diagram
+## Phase 2 entity relationship diagram (historical subset)
 
 ```mermaid
 erDiagram
@@ -62,27 +62,27 @@ erDiagram
     }
 ```
 
-The MVP implements `tenants`, `invoices`, `invoice_items`, `idempotency_records`, `provider_submissions`, `processing_jobs`, `audit_events`, and `worker_heartbeats`. A deterministic development tenant is used because tenant authentication is not implemented. API keys and webhook inbox remain future tables.
+The diagram above shows the Phase 2 core only. The current schema also implements `api_keys`, `webhook_integrations`, and `webhook_events`; API keys derive tenant identity and scopes, while provider-account mappings bind webhook accounts to tenants. The current full table inventory is listed in `app/db/models.py` and the [Phase 10 capability matrix](PROJECT_CAPABILITY_MATRIX.md).
 
 ## Design and integrity decisions
 
 - UUID primary keys are portable across processes and do not reveal sequence volume.
-- `UNIQUE (tenant_id, reference_number)` protects invoice references even when concurrent requests race. It is not yet the Phase 3 idempotency-key contract.
+- `UNIQUE (tenant_id, reference_number)` protects invoice references even when concurrent requests race. A separate `UNIQUE (tenant_id, operation, idempotency_key)` protects the Phase 3 request-replay contract.
 - `UNIQUE (tenant_id, operation, idempotency_key)` gives request retries a durable tenant/operation scope; matching fingerprints point to the existing invoice, and mismatches return 409.
 - Idempotency completion, invoice header and items share one transaction. The replay record stores an invoice reference and HTTP status rather than another copy of financial response JSON.
 - Invoice totals use PostgreSQL `NUMERIC(14, 2)`; quantity uses `NUMERIC(12, 3)`. No floating-point database type is used.
 - `CHECK` constraints reject negative monetary values and non-positive quantities. The API performs richer cross-field total validation.
 - Invoice item position is unique per invoice. `invoice_items.invoice_id` references invoices with `ON DELETE RESTRICT`; there is no invoice DELETE API, preserving financial records by default.
-- Tenant deletion is restricted when invoices exist. Audit data (future) must not cascade away with invoices.
+- Tenant deletion is restricted when dependent business, key, job, submission, or audit records exist. Audit data must not cascade away with invoices.
 - `(tenant_id, created_at DESC, id ASC)` supports the current tenant-scoped listing order and stable tie-breaker. The unique tenant/reference constraint already creates an index for reference lookup.
 - `created_at`/`updated_at` are timezone-aware and stored in PostgreSQL as `timestamptz`.
 
 ## Future relationship notes
 
 - Tenant 1-to-many invoices, API keys, jobs, and audit events.
-- Invoice 1-to-many line items, jobs/attempt records, webhook events, and audit events.
+- Invoice 1-to-many line items, jobs and audit events. Webhook inbox records associate by provider/account/external reference; the inbox may arrive before a local invoice match.
 - No many-to-many relationship is currently needed; if users later share permissions across tenants, a join table may become justified.
-- A future webhook event may arrive before an invoice is locally matched; its external reference should remain queryable even when no invoice foreign key can yet be assigned.
+- A webhook event may arrive before an invoice is locally matched; its external reference remains queryable even when no invoice foreign key can yet be assigned.
 
 ## Deletion policy
 
@@ -94,7 +94,7 @@ Current API has no delete route. Foreign keys use `RESTRICT` rather than cascadi
 - `20261209_02`: replace the initial tenant/created index with the composite index used by the current list query.
 - `20261209_03`: add tenant/operation-scoped idempotency records with state/response-shape checks and invoice/tenant foreign keys.
 
-Revisions through `20261209_06` are applied to dev and test. The dev database (which contains demo invoices) was migrated additively.
+Revisions through `20261209_07` are applied to dev and test. Revision 07 adds API-key metadata and webhook integration/inbox records. The dev database (which contains demo invoices) was migrated additively.
 
 ## Phase 5 additions
 

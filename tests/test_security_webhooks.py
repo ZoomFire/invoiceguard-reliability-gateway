@@ -11,7 +11,6 @@ from threading import Thread
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
-import pytest
 from sqlalchemy import text
 import httpx
 import uvicorn
@@ -26,7 +25,45 @@ from app.repositories.webhooks import SqlAlchemyWebhookRepository
 from app.repositories.jobs import SqlAlchemyJobRepository
 from tests.conftest import DatabaseFixture, auth_headers
 from tests.test_api import valid_invoice
-from mock_provider.main import create_mock_app
+from mock_provider.main import create_mock_app, webhook_receiver_is_allowed
+
+
+def test_portfolio_webhook_receiver_is_confined_to_private_api_service() -> None:
+    from app.core.config import Settings
+
+    private_service = Settings.model_validate({
+        "app_env": "portfolio",
+        "mock_webhook_secret": "synthetic-only-secret",
+        "invoiceguard_webhook_url": "http://api:8000/api/v1/webhooks/mock-provider",
+    })
+    public_target = Settings.model_validate({
+        "app_env": "portfolio",
+        "mock_webhook_secret": "synthetic-only-secret",
+        "invoiceguard_webhook_url": "http://attacker.example/api/v1/webhooks/mock-provider",
+    })
+    wrong_path = Settings.model_validate({
+        "app_env": "portfolio",
+        "mock_webhook_secret": "synthetic-only-secret",
+        "invoiceguard_webhook_url": "http://api:8000/other",
+    })
+    generated_private_host = Settings.model_validate({
+        "app_env": "portfolio",
+        "mock_webhook_secret": "synthetic-only-secret",
+        "invoiceguard_webhook_url": "http://invoiceguard-api-a1b2:10000/api/v1/webhooks/mock-provider",
+        "mock_webhook_allowed_host": "invoiceguard-api-a1b2",
+    })
+    unlisted_host = Settings.model_validate({
+        "app_env": "portfolio",
+        "mock_webhook_secret": "synthetic-only-secret",
+        "invoiceguard_webhook_url": "http://invoiceguard-api-evil:10000/api/v1/webhooks/mock-provider",
+        "mock_webhook_allowed_host": "invoiceguard-api-a1b2",
+    })
+
+    assert webhook_receiver_is_allowed(private_service)
+    assert not webhook_receiver_is_allowed(public_target)
+    assert not webhook_receiver_is_allowed(wrong_path)
+    assert webhook_receiver_is_allowed(generated_private_host)
+    assert not webhook_receiver_is_allowed(unlisted_host)
 
 
 def test_missing_and_insufficient_credentials(database: DatabaseFixture) -> None:

@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: invoiceguard
+          POSTGRES_PASSWORD: invoiceguard_ci_only
+          POSTGRES_DB: invoiceguard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U invoiceguard -d invoiceguard_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      APP_ENV: test
+      PROVIDER_MODE: mock
+      DATABASE_URL: postgresql+psycopg://invoiceguard:invoiceguard_ci_only@localhost:5432/invoiceguard_test
+      DATABASE_MIGRATION_URL: postgresql+psycopg://invoiceguard:invoiceguard_ci_only@localhost:5432/invoiceguard_test
+      TEST_DATABASE_URL: postgresql+psycopg://invoiceguard:invoiceguard_ci_only@localhost:5432/invoiceguard_test
+      TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://invoiceguard:invoiceguard_ci_only@localhost:5432/invoiceguard_test
+      MOCK_PROVIDER_BASE_URL: http://127.0.0.1:8010
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install backend dependencies
+        run: python -m pip install -e ".[database,test,provider,quality]" coverage
+      - name: Lint Python
+        run: python -m ruff check app mock_provider tests alembic scripts
+      - name: Type check Python
+        run: python -m pyright
+      - name: Verify installed dependency consistency
+        run: python -m pip check
+      - name: Verify migrations from an empty schema
+        run: python -m alembic upgrade head
+      - name: Run PostgreSQL-backed backend suite with coverage
+        run: python -m coverage run --source=app,mock_provider -m pytest -q
+      - name: Report backend coverage
+        if: always()
+        run: python -m coverage report -m
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install locked frontend dependencies
+        run: npm ci --prefix web
+      - name: Type check
+        run: npm --prefix web run typecheck
+      - name: Lint
+        run: npm --prefix web run lint
+      - name: Run frontend tests
+        run: npm --prefix web test
+      - name: Build production frontend
+        run: npm --prefix web run build

@@ -4,7 +4,7 @@
 
 Command: `\.venv\Scripts\python.exe -m pytest -q`
 
-Phase 2 baseline: **19 passed** against PostgreSQL 18.7. Phase 3 final suite: **32 passed**. Tests target only `invoiceguard_test`; fixtures truncate only `idempotency_records`, `invoice_items`, and `invoices` in that dedicated database, then dispose runtime and owner pools.
+Phase 2 baseline: **19 passed** against PostgreSQL 18.7. Phase 3 final suite: **32 passed**. Tests target only `invoiceguard_test`; the current fixture truncates `webhook_events`, `webhook_integrations`, `api_keys`, `worker_heartbeats`, `audit_events`, `processing_jobs`, `provider_submissions`, `idempotency_records`, `invoice_items`, and `invoices` before each test, then disposes runtime and owner pools. Never set test URLs to development or production databases.
 
 Coverage includes API health/readiness/version, required/malformed/oversized idempotency headers, invoice create/retrieve/missing, schema/money validation, pagination, database migration/tables, NUMERIC precision, item relations, tenant-scoped reads, business uniqueness, same-key replay/mismatch, canonical hash normalization, line ordering, parallel same-key submissions, different tenants, distinct valid requests, full claim/invoice/item rollback, and database-down readiness.
 
@@ -130,4 +130,32 @@ This single small sample showed two processes slower than one, likely dominated 
 - Vite build: `npm run build` — TypeScript stage passed, then Vite failed loading `@rollup/rollup-win32-x64-msvc` because Windows Application Control blocked the native module (`ERR_DLOPEN_FAILED`). `npm run dev -- --host 127.0.0.1` was blocked by the same module. No workaround or policy bypass was attempted.
 - Backend regression after frontend static-file integration: `.venv\Scripts\python.exe -m pytest -q` — **59 passed in 40.36 seconds**. Tests use the isolated test database; no production data was modified.
 - Browser-based visual inspection, screenshots, frontend unit/component tests, browser integration/E2E, Lighthouse, and production bundle checks were not completed because the application could not be rendered through Vite on this host. Source-level route and interaction inventory is in [INTERACTION_AUDIT.md](INTERACTION_AUDIT.md).
+
+## Phase 8 testing, performance and hardening
+
+- Test DB safety preflight parsed connection URLs without printing credentials: development is `invoiceguard_dev`; test is distinct loopback `invoiceguard_test`. Test schema was downgraded from Alembic 07 to base and reapplied through `20261209_07`; development DB stayed at 07.
+- Final backend regression after fresh test-schema rebuild: `.venv\Scripts\python.exe -m coverage run --source=app,mock_provider -m pytest -q` — **62 passed in 32.56 seconds**. `coverage report -m`: **80% total** (1,936 statements; 389 not executed). Hot spots still under-covered: worker 58%, provider-submission module 25%, jobs repository 74%. One Pydantic unsupported `Field(alias="page")` warning remains.
+- `python -m compileall -q app mock_provider tests scripts alembic`, `.venv\Scripts\python.exe -m pip check`, and `git diff --check` passed. `ruff`, Pyright, Bandit and `pip-audit` are not installed; no result is claimed for them.
+- Frontend: `npm test` — **7 passed** in two files; `npm run typecheck`, `npm run lint`, and `npm run build` passed. Production build: JS 412.92 kB (123.23 kB gzip), CSS 66.65 kB (13.71 kB gzip), index 1.27 kB (0.58 kB gzip). `npm audit --audit-level=low`: zero advisories across 228 installed packages at scan time.
+- API OpenAPI exposes **16 operations**. The 30-request local loopback baseline and concurrency results are in `docs/BASELINE_REPORT.md` and `docs/PERFORMANCE_REPORT.md`.
+- `python scripts/benchmark_api.py` used only `invoiceguard_test`, ephemeral Uvicorn/HTTPX, synthetic same-key invoices, and a loopback-only guard. At concurrency 100, 100/100 responses were 201; PostgreSQL showed 1 invoice, 1 job, 1 idempotency claim and 99 replays. The script cleaned its rows and temporary keys; a post-run query found no synthetic benchmark rows.
+- Browser smoke loaded 20 public/workspace route patterns at 8 widths (160 checks), observed a mobile header overflow, removed the inherited mobile flex gap, and repeated the sweep with 160/160 no-overflow outcomes. Public menu, navigation, theme toggle and Escape close were exercised. Console warnings/errors were empty. Browser screenshots were inspected but not saved to repository.
+- This phase adds fail-closed `APP_ENV=production` config validation because no production provider adapter exists. Local dev/test behavior remains mock-backed.
+- Not run: automated Playwright E2E, connected-key workspace UI flows, axe/contrast/screen-reader audit, Locust (not installed), repeated/soak load, crash-kill chaos, a real provider, production deployment, Python security/dependency scans, CPU/RSS/connection-pool telemetry, or field Core Web Vitals.
+
+## Phase 9 final local regression
+
+- Backend: `.venv\Scripts\python.exe -m coverage run --source=app,mock_provider -m pytest -q` — **66 passed, 0 failed** in 33.44 seconds. Coverage report: **80% overall** (1,946 statements; 389 not executed). Coverage is line/statement execution, not a reliability or production-readiness score.
+- Frontend: `npm test` — **7 passed** across 2 files; `npm run typecheck` and `npm run lint` passed.
+- Python checks: `compileall`, `pip check`, Ruff, Pyright and `git diff --check` passed. Pyright reported 0 errors, warnings, or informations; Ruff reported no findings; pip reported no broken requirements.
+- The advisory-lock migration runner completed against the verified isolated `invoiceguard_test` database at its current Alembic head. No development or production database URL was supplied to this check.
+- YAML syntax/format check passed for `docker-compose.yml`, `render.yaml`, and `.github/workflows/ci.yml` using Prettier. This does not validate Docker image buildability or the Compose runtime schema.
+- Docker/container execution remains unavailable because Docker CLI/Desktop is not installed; no container build, compose startup, cloud deployment, or hosted smoke test is claimed. See [DEPLOYMENT_TEST_REPORT.md](DEPLOYMENT_TEST_REPORT.md).
+
+## Phase 10 audit rerun
+
+- Before invoking pytest, a script loaded settings without printing credential values and asserted both `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL` point to `invoiceguard_test` at `127.0.0.1:55432`.
+- `.venv\Scripts\python.exe -m coverage run --source=app,mock_provider -m pytest -q` — **66 passed in 30.58 seconds**. `coverage report -m` again reported **80%** across 1,946 statements, with 389 missed. The integration test `test_invoice_and_job_are_atomic_and_replay_does_not_add_work` exercised create, same-key replay, durable job creation, mock HTTP submission and completed state.
+- This is local PostgreSQL + ephemeral loopback mock evidence. No real provider, container, cloud, or public URL was involved.
+- Frontend audit rerun: `npm test` — **7 passed** across 2 files; `npm run typecheck`, `npm run lint`, and `npm run build` passed. The build produced JS 412.92 kB (123.23 kB gzip), CSS 66.65 kB (13.71 kB gzip), and index 1.27 kB (0.58 kB gzip).
 

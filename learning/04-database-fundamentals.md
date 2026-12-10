@@ -30,7 +30,7 @@ File-based JSON can be easy to inspect, but safe concurrent writes, uniqueness, 
 SQL databases organize data in relational tables and use SQL queries/constraints. “NoSQL” is a broad label for different models (document, key-value, graph, wide-column); the right choice depends on access patterns and consistency/integrity needs.
 
 ## InvoiceGuard schema
-See [docs/DATABASE_SCHEMA.md](../docs/DATABASE_SCHEMA.md) for the ER diagram. Current MVP tables: tenants, invoices, invoice_items, idempotency_records. One tenant owns many invoices and idempotency records; an invoice has one or more items. Processing jobs, webhook events, audit logs and API keys are documented for future work but not implemented yet.
+The paragraph below is a **Phase 2 historical snapshot**. The current schema also includes provider submissions, processing jobs, worker heartbeats, audit events, API keys, webhook account mappings and a durable webhook inbox. See the [current schema guide](../docs/DATABASE_SCHEMA.md) and [capability matrix](../docs/PROJECT_CAPABILITY_MATRIX.md). Tenant identity now comes from the authenticated API key; it is not selected by an API request parameter.
 
 ## Important SQL categories
 - **DDL:** schema changes: `CREATE`, `ALTER`, `DROP`, `TRUNCATE`. These can be destructive; practice only on disposable data.

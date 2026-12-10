@@ -1,0 +1,26 @@
+# InvoiceGuard interview preparation
+
+This is a source-grounded guide, not a claim that the learner has mastered the material. Read the project overview and capability matrix first, then follow the lesson sequence. Each lesson ends with a question or exercise; mark tracker states only after answering or completing it.
+
+## Start here
+
+1. [Project overview and Lesson 1](01-project-overview.md)
+2. [Business domain](02-business-domain.md)
+3. [Codebase navigation](03-codebase-navigation.md)
+4. [Complete request flow](04-complete-request-flow.md)
+5. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
+6. [150-question bank](19-interview-question-bank.md)
+7. [Verified resume material](20-resume-bullets.md)
+8. [Knowledge tracker](24-knowledge-tracker.md)
+
+## Existing verified evidence
+
+- [Capability matrix](../docs/PROJECT_CAPABILITY_MATRIX.md)
+- [Test and benchmark report](../docs/TEST_REPORT.md)
+- [Architecture](../docs/ARCHITECTURE.md)
+- [Known limitations](../docs/KNOWN_LIMITATIONS.md)
+- [Phase requirements 0–9](../docs/phases/)
+
+## Learning rule
+
+Question batches are presented interactively in chat, one question at a time. Written answers are study material only; “Understood”, “Practiced”, and “Interview-ready” require the learner to demonstrate the skill.

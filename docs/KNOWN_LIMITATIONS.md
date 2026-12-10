@@ -1,34 +1,33 @@
-# Phase 5 known limitations
+# Current engineering limitations
 
-- The only runnable provider adapter is a local mock. There is no live Marmin client or claim about its idempotency, lookup consistency, or retry semantics.
-- A provider-side effect cannot be atomically committed with PostgreSQL. Reconciliation reduces uncertainty; arbitrary external providers can still make duplicate avoidance impossible without their cooperation.
-- One synchronous worker handles one job at a time; there is no async pool, lease renewal, or horizontal-load benchmark.
-- The current API uses one fixed demo tenant and has no authentication or authorization. Operator retry routes only run in development/test and are not production controls.
-- Heartbeat and queue metrics are diagnostic snapshots, not a full monitoring/alerting platform. Throughput rates, histograms, provider-specific circuit breakers, and dashboards are absent.
-- Retry scheduling stores one current job row rather than an immutable attempt table. Audit events preserve transitions, but retention, privacy, and partitioning are future design work.
-- Provider lookup may be eventual or unavailable. After bounded inconclusive reconciliation, the system stops automated action and requires manual review.
-- Graceful shutdown does not interrupt a synchronous HTTP call. Lease length must exceed the adapter timeout; production execution needs renewal and orchestration coordination.
+This file describes the current repository state after Phases 0–9. “Implemented” means code exists; it does not imply a real provider, cloud deployment, production scale, or certification.
 
----
+## Product and provider boundaries
 
-## Phase 6 addendum
+- The only provider adapter is the local mock in `app/providers/mock_marmin.py`; no real Marmin credentials, sandbox calls, signed contract tests, or provider compatibility claim exist. InvoiceGuard is an independent portfolio project, not a Marmin product.
+- Tax and invoice arithmetic demonstrate decimal-safe processing, not jurisdiction-specific tax compliance, fiscal signing, archival, or legal certification.
+- API keys and tenant-scoped authorization exist, but there is no public signup, tenant onboarding, browser identity/session system, or self-service key issuance. The browser keeps an entered API key in memory; key administration uses local operator tooling.
+- Tenant filtering is application-enforced; PostgreSQL row-level security is not configured. The sample/demo deployment model uses local or synthetic tenant data only.
 
-- No live Marmin adapter, secret provisioning, sandbox contract test, regulatory payload conversion or Marmin-specific webhook parser.
-- Mock webhook secret is one environment-configured shared key, not encrypted per integration in a secrets manager. Production should support account-specific secret rotation.
-- Local mock protocol uses timestamp + event ID + raw body and hex signature; Marmin uses raw body only and Base64 `X-HMAC-Signature`.
-- Webhook inbox cleanup/retention, dead-letter inspection API and operator re-drive command are not implemented. Failed normalized records remain persisted.
-- Mock sender persists event and delivery attempts, retries up to three times during the synchronous simulator call, but has no independent durable retry worker after its own process crash.
-- API/event rate limits are per-process. Multi-instance deployments need shared rate limiting and abuse telemetry.
-- Tenant isolation is enforced in application queries, not PostgreSQL RLS.
-- No browser dashboard authentication, sessions, JWT or OAuth. No CORS allowlist is configured because no browser frontend exists.
-- No CSP/XSS frontend controls; there is no HTML rendering surface.
-- Full OWASP review, fuzzing, penetration testing, dependency vulnerability scan, secret manager integration and production incident runbooks remain deployment tasks.
+## Reliability and operations
 
-## Phase 7 frontend
+- PostgreSQL stores invoice state and the durable work queue. Each worker process handles jobs synchronously; lease renewal during long provider calls and an autoscaling policy are absent.
+- A job row records current state and counters, while audit events record transitions. There is no append-only per-attempt table or configurable retention/partitioning policy.
+- Reconciliation handles known ambiguous mock outcomes, but arbitrary providers may not offer sufficiently consistent lookup or idempotency semantics. Exactly-once external side effects cannot be guaranteed by a local database transaction.
+- API/webhook quotas are process-local. Multiple API replicas need a shared rate limiter and abuse monitoring.
+- Queue metrics and worker heartbeats are diagnostic database snapshots, not a hosted metrics backend, alerting, an SLO, or on-call operations.
+- Webhook inbox deduplication and ordering protection are implemented; retention, operator-facing inbox browsing, and a general re-drive workflow are not.
+- No backup/restore drill, multi-host failure experiment, long-duration soak, penetration test, or production incident exercise was performed.
 
-- The browser UI is a local portfolio frontend. No signup, sessions, OAuth, key-issuance UI, or persistent browser key storage is implemented.
-- The backend has no tenant-scoped webhook inbox listing endpoint or per-invoice provider-submission detail endpoint; the UI explicitly discloses the webhook browsing gap.
-- Mock-provider simulation requires a connected scoped key. No production provider transaction is performed and no safe public out-of-order-event injection route exists.
-- The React/TypeScript sources pass `tsc -b`, but Vite dev/build could not start because Windows Application Control blocked `@rollup/rollup-win32-x64-msvc`. Browser visual checks, screenshots, E2E and production bundle verification are outstanding.
-- External Google Fonts need network access; system font fallbacks are defined.
-- Production hosting still requires HTTPS, CSP/security headers, deliberate CORS, session/key operations policy, multi-process rate limiting, and deployment review.
+## Frontend and security
+
+- The React app has component/API-client tests and local route smoke evidence, but no Playwright E2E suite, full accessibility audit, or authenticated browser workspace flow verification.
+- No account/session login or cross-site browser deployment exists. Current same-origin local/target architecture avoids a separately configured CORS integration; CORS policy for a future split-origin frontend remains a deployment decision.
+- CSP, centralized secret rotation, and a full OWASP review remain outstanding. A Python dependency vulnerability scan was not completed; Ruff and Pyright are quality checks, not security scanners.
+
+## Deployment and scale
+
+- `Dockerfile`, Compose, GitHub Actions, and Render Blueprint exist, but Docker image build/start and hosted CI have not been executed. There is no configured Git remote, cloud resource, or verified deployment URL.
+- `APP_ENV=production` intentionally fails closed because no real provider adapter and production-safe worker configuration exist. The Render plan is a portfolio target, not enterprise production architecture.
+- The mock provider's planned persistent SQLite disk is single-writer state and limits horizontal scaling/zero-downtime replacement for that service.
+- Performance numbers are bounded local experiments on a single host and synthetic workload. They do not establish production capacity, SLOs, or customer-facing latency.

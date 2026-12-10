@@ -70,7 +70,7 @@ Observed output: the non-blocking example printed `A: start`, `B: start`, then b
 - Claiming persistence from an in-memory repository.
 
 ## Interview Q&A
-See [13-interview-questions.md](13-interview-questions.md) for 20 questions. Current implementation truth: the API is synchronous at the route/service layer, uses a temporary in-memory repository, has no authentication, and makes no provider calls.
+The paragraph below is a **Phase 1 historical snapshot**, not current system documentation. InvoiceGuard later added PostgreSQL repositories, API-key authentication and a local mock-provider worker. For the current implementation, use [Phase 10 navigation](../interview/03-codebase-navigation.md) and the [capability matrix](../docs/PROJECT_CAPABILITY_MATRIX.md). See [13-interview-questions.md](13-interview-questions.md) for the historical Phase 1 question set.
 
 ## Current implementation boundary
 Routes remain synchronous `def` functions and FastAPI dispatches them to its thread pool, so synchronous Psycopg/SQLAlchemy operations do not block an async handler's event-loop thread. There is no async database driver. The PostgreSQL engine uses a bounded connection pool and `pool_pre_ping`.

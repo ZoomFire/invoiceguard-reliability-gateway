@@ -1,6 +1,6 @@
 """Compare the InvoiceGuard pagination query plans in a rolled-back test transaction."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import text
 

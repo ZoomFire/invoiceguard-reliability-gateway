@@ -38,7 +38,7 @@ python -m uvicorn mock_provider.main:app --host 127.0.0.1 --port 8010
 
 Doosre terminal mein `PROVIDER_MODE=mock` set karke InvoiceGuard chalao. Ek invoice create karo, `POST /api/v1/invoices/{id}/provider-submissions` call karo, phir `GET /api/v1/provider-submissions/{submission_id}`. `X-Mock-Scenario: after_accept_timeout` se pehla POST 504/uncertain dega; status GET accepted result dhoondhega. Same invoice create key replay karne par provider mock ka call count nahi badhna chahiye.
 
-Scenario list `docs/API.md` mein hai. Mock service localhost-only hai aur `.local/mock-provider.sqlite3` mein state rakhti hai.
+Scenario list `docs/API.md` mein hai. Local development mock loopback par run hota hai aur `.local/mock-provider.sqlite3` mein state rakhta hai; prepared portfolio topology mein provider private service hostname use hota hai. Dono mock-only hain; Marmin compatibility prove nahi hoti.
 
 ## 6. Interview questions with short answers
 

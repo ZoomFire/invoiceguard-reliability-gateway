@@ -39,6 +39,25 @@ class WebhookDeliveryRequest(BaseModel):
     revision: int = Field(ge=1, le=2_147_483_647)
 
 
+def webhook_receiver_is_allowed(settings: Settings) -> bool:
+    secret = settings.mock_webhook_secret
+    parsed = urlsplit(settings.invoiceguard_webhook_url)
+    allowed_hosts = {"127.0.0.1", "::1"} if settings.app_env in {"development", "test"} else set()
+    if settings.app_env == "portfolio":
+        allowed_hosts = {settings.mock_webhook_allowed_host} if settings.mock_webhook_allowed_host else {"api"}
+    return bool(
+        secret
+        and settings.app_env in {"development", "test", "portfolio"}
+        and parsed.scheme == "http"
+        and parsed.hostname in allowed_hosts
+        and parsed.path == "/api/v1/webhooks/mock-provider"
+        and not parsed.username
+        and not parsed.password
+        and not parsed.query
+        and not parsed.fragment
+    )
+
+
 def _connect(database_path: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(database_path, timeout=5)
     connection.row_factory = sqlite3.Row
@@ -120,19 +139,15 @@ def create_mock_app(database_path: str | Path | None = None) -> FastAPI:
 
     @app.post("/v1/webhooks/deliver")
     def deliver_webhook(body: WebhookDeliveryRequest) -> dict[str, object]:
-        """Local-only provider simulator; persists event identity and makes real HTTP deliveries."""
+        """Private-network portfolio simulator or loopback-only local HTTP event sender."""
         active_settings: Settings = app.state.settings
-        if active_settings.app_env not in {"development", "test"} or not active_settings.mock_provider_allow_webhook_simulation:
+        if active_settings.app_env not in {"development", "test", "portfolio"} or not active_settings.mock_provider_allow_webhook_simulation:
             raise HTTPException(status_code=404, detail="Not found.")
         receiver = active_settings.invoiceguard_webhook_url
         secret = active_settings.mock_webhook_secret
-        parsed = urlsplit(receiver)
-        if (
-            not secret or parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "::1"}
-            or parsed.path != "/api/v1/webhooks/mock-provider" or parsed.username or parsed.password
-            or parsed.query or parsed.fragment
-        ):
+        if not webhook_receiver_is_allowed(active_settings):
             raise HTTPException(status_code=503, detail="Local webhook delivery is not configured.")
+        assert secret is not None
         event_id = str(uuid4())
         event_timestamp = datetime.now(timezone.utc).isoformat()
         payload = {

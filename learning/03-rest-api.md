@@ -1,5 +1,7 @@
 # REST API fundamentals
 
+> This document's status-code examples describe the early Phase 1 API. Later phases added API-key authentication, rate limiting, the worker/provider integration and standardized availability errors. For current behavior, see [the API routes](../app/api/v1.py) and [capability matrix](../docs/PROJECT_CAPABILITY_MATRIX.md).
+
 ## Analogy and definition
 A restaurant menu defines what can be ordered and the waiter follows known actions. An API contract similarly defines the resources, request shapes, responses, and errors a client can use. REST is an architectural style for networked systems centered around resources and a uniform interface; an API that uses HTTP is not automatically RESTful in every detail.
 

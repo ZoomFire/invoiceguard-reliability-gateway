@@ -1,6 +1,6 @@
 """Invoice use cases, independent from HTTP and persistence details."""
 
-from app.repositories.invoices import InvoiceRecord, InvoiceRepository
+from app.repositories.invoices import InvoiceRepository
 from uuid import UUID
 from app.schemas.invoice import InvoiceCreate, InvoiceList, InvoiceRead
 from app.services.idempotency import invoice_request_fingerprint

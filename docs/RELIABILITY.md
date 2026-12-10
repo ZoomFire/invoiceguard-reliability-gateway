@@ -49,13 +49,13 @@ sequenceDiagram
     end
 ```
 
-The key scope is `(tenant_id, operation, idempotency_key)`. The operation is versioned as `invoice.create.v1`. The current public API uses one fixed demo tenant because authentication does not exist; a client cannot select a tenant. The repository takes the tenant as an internal parameter to test isolation and prepare the future authenticated service boundary.
+The key scope is `(tenant_id, operation, idempotency_key)`. The operation is versioned as `invoice.create.v1`. The authenticated API derives `tenant_id` from the validated API-key principal; clients cannot select a tenant in invoice payloads or query parameters. Repository tests issue keys for multiple tenants to verify isolation. This is application-level filtering, not PostgreSQL row-level security.
 
 The request fingerprint is SHA-256 over canonical JSON. Pydantic first strips accepted surrounding whitespace and uppercases currency. Canonicalization sorts object keys, uses ISO dates, formats quantity at three fractional places and monetary values at two, omits insignificant JSON spacing, and preserves line-item array order because item position is meaningful. SHA-256 is a digest, not encryption; it is only used for equality comparison and never logged.
 
 ## Atomicity and concurrent requests
 
-One PostgreSQL transaction inserts a `processing` claim, inserts the invoice and items, then changes the claim to `completed`, storing the response status and invoice ID. The database CHECK constraint prevents an invalid completed shape. The transaction commits only after all writes succeed. Since the processing claim is uncommitted while work is in progress, another `INSERT ... ON CONFLICT DO NOTHING` for the same unique key waits for the first transaction. After commit, the waiter reads the completed row; after rollback/crash, the waiter can acquire the key itself. There is no durable stuck-processing state in this MVP.
+One PostgreSQL transaction inserts a `processing` claim, inserts the invoice and items, creates the provider-submission and durable processing-job rows, appends the initial audit event, then marks the claim `completed` with the invoice ID. The database CHECK constraint prevents an invalid completed shape. The transaction commits only after all writes succeed. Since the processing claim is uncommitted while work is in progress, another `INSERT ... ON CONFLICT DO NOTHING` for the same unique key waits for the first transaction. After commit, the waiter reads the completed row; after rollback/crash, the waiter can acquire the key itself. There is no durable stuck idempotency claim in this MVP.
 
 The composite database constraint is the synchronization primitive shared by threads, worker processes, and separate API instances using this PostgreSQL database. No process-local lock or Redis lock is required. A separate unique `(tenant_id, reference_number)` business constraint remains in force. Thus two different keys for the same tenant/reference do not bypass business duplicate prevention; the loser receives 409 and its just-created key claim rolls back with its invoice transaction.
 
@@ -69,7 +69,7 @@ If the same key is reused for different canonical data, the original invoice rem
 - During invoice/item writes: PostgreSQL rolls back claim, invoice and items together.
 - Before commit: same rollback behavior.
 - After commit but before HTTP response: retry finds the completed claim and returns the invoice already committed.
-- After external provider submission: not handled here. A future outbox/job, provider idempotency contract, and reconciliation process are needed; a local database transaction cannot atomically commit a remote HTTP effect.
+- After external provider submission: PostgreSQL cannot atomically commit a remote HTTP effect. The separate worker records the external-start boundary and schedules reconciliation for an ambiguous outcome; a real provider still needs a verified idempotency/status contract.
 
 An `IntegrityError` leaves a SQLAlchemy transaction unusable until rollback. Here the `Session.begin()` context handles rollback while unwinding before the error is mapped. The expected business-reference constraint is converted to a 409 only after that rollback; unknown integrity errors continue to surface rather than being hidden.
 
@@ -87,13 +87,13 @@ Observed in one run: sequential 10 attempts created 1/replayed 9 (14.44 req/s); 
 
 **Throughput** is completed HTTP attempts divided by wall time. **Latency** is one request's client-observed round trip; p50 is the nearest-rank median, p95/p99 show the slower tail, and mean can be pulled by outliers. **Unexpected error rate** here counts only statuses outside expected 201/409; a conflict is reported separately. **Database contention** occurs when same-key insertions wait on the unique index entry. A bounded connection pool can queue callers when active DB work exceeds pool capacity; monitor pool wait/timeout and database metrics before making sizing claims.
 
-## Phase 4 provider submission boundary
+## Phase 4 provider boundary and current Phase 5+ behavior
 
-The caller explicitly POSTs to `/api/v1/invoices/{id}/provider-submissions`. Invoice creation/replay never does this call. PostgreSQL commits one `submitting` row per `(invoice, provider)` before the HTTP request. A unique constraint prevents a second handler from creating a parallel submission. Completed and uncertain attempts are not POSTed again by repeating this endpoint.
+The current invoice-create transaction durably creates one queued provider-submission row and one worker job; the API request itself never performs provider HTTP. A unique constraint prevents a second submission per `(invoice, provider)`. `POST /api/v1/invoices/{id}/provider-submissions` exposes the existing queued/status resource; it does not synchronously call the external provider. The worker later claims the job, records the external-start boundary, and calls the adapter outside the DB transaction.
 
-HTTP 2xx results normalize to provider states. Validation errors and rate limits are persisted with safe error codes. Phase 5 worker behavior, including automatic retries and stable-reference reconciliation, is documented in [Queue architecture](QUEUE_ARCHITECTURE.md), [Retry policy](RETRY_POLICY.md), and [Reconciliation](RECONCILIATION.md). Status GET is local database-only.
+HTTP results normalize to provider states. Validation errors and rate limits are persisted with bounded categories. Automatic retries and stable-reference reconciliation are documented in [Queue architecture](QUEUE_ARCHITECTURE.md), [Retry policy](RETRY_POLICY.md), and [Reconciliation](RECONCILIATION.md). Status GET is local database-only.
 
-The demo mock process stores provider records in its own SQLite database, independent of InvoiceGuard's PostgreSQL transaction. Its unique external reference makes the mock's repeated POST return the same record. That is a mock contract, not evidence of Marmin's idempotency behavior. A crash can leave a `submitting` record, which blocks a second POST; the status GET may still reconcile it by stable reference. Automatic stale-submission recovery/leases are future work.
+The demo mock process stores provider records in its own SQLite database, independent of InvoiceGuard's PostgreSQL transaction. Its unique external reference makes repeated mock POSTs return the same record. That is a mock contract, not evidence of Marmin's idempotency behavior. A worker crash after external start expires its lease and is routed to reconciliation rather than an immediate blind POST. The mock status lookup is deterministic; a real provider may have weaker consistency.
 
 ## System design boundary
 

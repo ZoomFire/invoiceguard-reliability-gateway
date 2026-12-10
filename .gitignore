@@ -3,6 +3,9 @@ __pycache__/
 .venv/
 venv/
 .env
+.env.*
+!.env.example
+!.env.docker.example
 *.db
 .pytest_cache/
 .coverage
@@ -11,7 +14,7 @@ node_modules/
 dist/
 
 *.egg-info/
-.tsbuildinfo
+*.tsbuildinfo
 .local/
 __pycache__/
 .ruff_cache/

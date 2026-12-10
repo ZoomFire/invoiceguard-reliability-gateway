@@ -1,24 +1,37 @@
 # Interaction audit
 
-Status meanings: **Source-reviewed** means the UI action has an implementation path and typed API contract; **Automated** means exercised by a browser test; **Not browser-verified** means the host blocked Vite before the application could render.
+## Evidence labels
 
-| Area | Interaction | Implemented behavior | Evidence/status |
+- **Browser smoke:** page rendered in the local Vite browser and URL/heading observed.
+- **Browser exercised:** interaction was activated and its visible/state result checked.
+- **Component test:** Vitest + React Testing Library exercised behavior in jsdom.
+- **Source-only / gated:** implementation inspected, but protected operation was not executed against a connected workspace.
+- **Not verified:** no executed evidence yet.
+
+## Pages and interactions
+
+| Page/area | Expected behavior | Actual observation | Status |
 |---|---|---|---|
-| Public navigation | Product, how it works, playground, developers, OpenAPI, workspace | Route/link navigation | Source-reviewed; not browser-verified |
-| Public navigation | Features, integrations, security, about | Route/link navigation | Source-reviewed; not browser-verified |
-| Public home | Pipeline components | Hover, keyboard focus, or click updates explanatory copy | Source-reviewed; not browser-verified |
-| How it works | 12 step selector | Select step to update technical explanation | Source-reviewed; not browser-verified |
-| Developer guide | Language tabs | Switch cURL/Python/JavaScript example | Source-reviewed; not browser-verified |
-| Developer guide | Copy example | Copies active code sample when browser clipboard is available | Source-reviewed; not browser-verified |
-| Workspace theme | Theme button | Switch theme tokens | Source-reviewed; not browser-verified |
-| Workspace connect | API key form | Verify by actual tenant invoice read; key held in memory | Source-reviewed; not browser-verified |
-| Invoice explorer | Search, page controls, refresh, detail links | Filter current server page; API pagination and navigation | Source-reviewed; not browser-verified |
-| Invoice form | Parties, line items, total, submit | Client estimate plus backend validation; one POST with idempotency key | Source-reviewed; not browser-verified |
-| Invoice detail | Persisted status, job and audit history | Query existing invoice/job/events APIs | Source-reviewed; not browser-verified |
-| Jobs | Status filter, pagination, detail | Query jobs API | Source-reviewed; not browser-verified |
-| Recovery | Retry/reconcile | Backend state/scope checks; UI disables unsupported states | Source-reviewed; not browser-verified |
-| Webhooks | Inbox browser | Clearly reports missing list API; no fake events | Capability limitation disclosed |
-| Metrics | Refresh and 15s polling | Actual tenant metrics API | Source-reviewed; not browser-verified |
-| Metrics | Worker health | Actual heartbeat endpoint; backend requires `admin:ops` | Source-reviewed; not browser-verified |
-| Playground | Supported mock scenarios and invalid-signature probe | Actual local API calls; no external provider | Source-reviewed; not browser-verified |
-| Playground | Out-of-order webhook injection | Disabled; no safe user-facing event injection API | Capability limitation disclosed |
+| Public home | Brand, hero, navigation, architecture and footer render | Hero and page DOM visible; screenshot visually inspected in local browser | Browser smoke |
+| Product, Features, How it Works, Developers, Integrations, Security, About | Route to the correct page | Each route produced the expected page heading | Browser smoke |
+| Playground | Explain local synthetic scenarios; API actions only with local credential | Route rendered; scenarios were not submitted because no test key was connected to the active dev API | Source-only / gated |
+| Public navigation | Mobile menu opens, route selection closes it, Escape closes it | Menu opened, Product route worked, Escape closed menu | Browser exercised + component tests |
+| Theme | Toggle light/dark tokens and accessible label | Both states observed; returned to light before browser session ended | Browser exercised + component test |
+| Architecture/pipeline selectors | Update explanatory copy | Source/DOM controls present; selector changes not exercised in this pass | Source-only |
+| Developer examples | Tabs switch code; copy button copies active sample | Not exercised | Not verified |
+| API reference | Open local OpenAPI docs | `/docs` returned HTTP 200 during backend startup check; blank-target click behavior not exercised | Smoke only |
+| Workspace overview, invoice list/new/detail, job list/detail, webhooks, recovery, audit, metrics, settings | Show authorized tenant data/actions or safe gate | All 11 route patterns rendered. Without a connected key, protected pages showed connect-workspace gate; no tenant data or mutation was exercised in browser | Browser smoke / gated |
+| Workspace key session | Verify a local key, hold in memory, disconnect | Source implements this; no test key entered into browser | Source-only |
+| Search/filter/pagination/details | Query API and update visible rows | Not exercised with connected tenant data | Not verified |
+| Invoice creation | Validate totals and submit once with stable idempotency key | Unit test covers synthetic integer-cent totals; backend integration tests cover real API create/idempotency. Browser submission not exercised | Component/backend tests; browser gated |
+| Recovery controls | State- and scope-checked operation | Backend tests cover scope/state checks. Browser operation not invoked | Backend tests; browser gated |
+| Webhook inbox | Clearly disclose missing list route | UI states browsing unavailable instead of fabricating events | Source/browser smoke |
+| Copy-code | Copy selected developer snippet | Not exercised | Not verified |
+
+## Automated frontend component suite
+
+`npm test` runs 7 Vitest tests: API key header/one request, standardized 401 `ApiError`/no automatic retry, synthetic totals in cents, public route navigation, Escape dismissal, theme state and naming, and protected workspace gating. It does not cover every table/form/dialog, every error/loading/empty state, or full API-backed browser journeys.
+
+## Remaining audit work
+
+Automated Playwright user journeys, connected test-tenant forms/search/recovery, clipboard behavior, workspace mobile drawer/focus management, keyboard-only path audit, and playground action controls remain unverified. Keep these explicit follow-ups rather than treating source existence as proof.

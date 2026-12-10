@@ -4,7 +4,7 @@ InvoiceGuard is an independent portfolio project: an e-invoicing reliability and
 
 ## Current phase
 
-Phase 7: backend reliability, scoped API keys and signed mock webhooks are implemented; a React/TypeScript product site and authenticated workspace now sit on top of the existing API. Frontend sources type-check and lint, but Windows Application Control blocks Rollup before Vite can serve or bundle the site, so browser rendering is not verified. No live Marmin calls or compliance claims. See [the Phase 7 requirements](docs/phases/PHASE_07_REQUIREMENTS.md), [frontend architecture](docs/FRONTEND_ARCHITECTURE.md), [API contracts](docs/API.md), and [learning notes](learning/09-frontend-engineering.md).
+Phase 10: implementation phases are being audited and converted into an interactive learning curriculum. The source-backed [capability matrix](docs/PROJECT_CAPABILITY_MATRIX.md) separates locally verified behavior from unexecuted deployment configuration. Docker, Compose, CI, and Render manifests are prepared but not validated by execution; there is no GitHub remote, cloud resource, or public URL. The provider remains a local mock. Start at the [interview guide](interview/README.md) and [Phase 10 requirements](docs/phases/PHASE_10_REQUIREMENTS.md); prior deployment evidence remains in [Phase 9 report](docs/DEPLOYMENT_TEST_REPORT.md).
 
 ## Development setup
 
@@ -31,9 +31,26 @@ python scripts/demo_idempotency.py
 
 Stop the local PostgreSQL process with `./scripts/stop_local_postgres.ps1`. Start the provider simulator separately with `python -m uvicorn mock_provider.main:app --host 127.0.0.1 --port 8010`. Set `PROVIDER_MODE=mock` in API and worker processes. Start the API and worker in separate terminals with `./scripts/start_api.ps1` and `python -m app.worker`. The API accepts durable work; only the worker calls the provider. See [the worker lab](docs/WORKER_ARCHITECTURE.md#local-lab).
 
-Frontend source is under `web/`. Run `npm --prefix web install` and `npm --prefix web run dev` with the API listening on port 8000. `npm --prefix web run typecheck` and `npm --prefix web run lint` check the frontend. On the current Windows host, Application Control blocks Rollup's native module, so Vite cannot start until that host policy permits the installed dependency; no bypass was attempted. If the build is available in another approved environment, `npm --prefix web run build` creates `web/dist`, which FastAPI can serve on the same origin.
+Frontend source is under `web/`. Run `npm --prefix web ci` and `npm --prefix web run dev` with the API listening on port 8000. `npm --prefix web test`, `typecheck`, `lint`, and `build` run the component checks and production preparation. The lockfile maps Rollup to its supported WASM distribution because this host blocks the native module. Vite serves the app locally; a production build creates `web/dist`, which FastAPI can serve on the same origin.
 
 No database credentials or provider secrets belong in Git. `.env` is ignored; `.env.example` contains placeholders only.
+
+## Docker and Compose (prepared, awaiting Docker Desktop validation)
+
+Install Docker Desktop with Linux containers, then create a separate local Compose environment. The example file uses isolated synthetic local credentials; do not reuse them in a cloud service.
+
+```powershell
+Copy-Item .env.docker.example .env.docker
+# Replace the two placeholder secrets in .env.docker with random local values.
+docker compose --env-file .env.docker config
+docker compose --env-file .env.docker up --build -d
+Invoke-RestMethod http://127.0.0.1:8000/health
+Invoke-RestMethod http://127.0.0.1:8000/ready
+```
+
+Compose retains PostgreSQL and mock-provider data in named volumes. Stop it with `docker compose --env-file .env.docker down`; do not add `-v` unless intentionally deleting that local state. See [operations runbook](docs/OPERATIONS_RUNBOOK.md). Docker Desktop is not installed in the current verification environment, so these commands and image sizes are not claimed as verified.
+
+GitHub Actions quality checks are defined in [.github/workflows/ci.yml](.github/workflows/ci.yml). The workflow needs a GitHub remote and has not run on GitHub. Render is the documented paid portfolio target; no infrastructure is provisioned. The workspace is intentionally key-gated and there is no visitor-shared demo credential.
 
 ## Architecture direction
 
@@ -51,4 +68,6 @@ Invoices, line items, idempotency results, jobs, and audit events persist in Pos
 
 ## Project status
 
-The API uses PostgreSQL and Alembic migrations through revision 07. The durable queue, local mock worker, API-key scopes, signed webhook inbox, and React frontend source are implemented. The frontend production build and visual browser verification remain unverified on this host due to an operating-system policy blocking Rollup's native module. Containers, production deployment, and a verified live provider adapter remain future work. Local idempotency and reconciliation reduce duplicate risk but cannot guarantee exactly-once effects with an arbitrary external provider.
+The API uses PostgreSQL and Alembic migrations through revision 07. The latest local run passed 66 backend tests and 7 frontend tests, with 80% backend statement coverage; the isolated 100-request same-key benchmark preserved one invoice/job/idempotency claim. See the [test report](docs/TEST_REPORT.md) for evidence and limitations. Phase 9 adds container/CI/Render configurations that have not been built or deployed; Docker is not installed and this checkout has no Git remote. No cloud URL or deployment success is claimed. `APP_ENV=production` intentionally fails closed because there is no real provider adapter or production worker policy. Local idempotency cannot guarantee exactly-once external effects.
+
+Phase 10 audit: the suite reran against isolated `invoiceguard_test` with 66 backend tests passing in 30.58 seconds; statement coverage was 80%, and 7 frontend tests passed. The isolated 100-request same-key benchmark is a bounded local measurement, not production capacity. Start learning at [interview/](interview/README.md) and review the [capability matrix](docs/PROJECT_CAPABILITY_MATRIX.md).

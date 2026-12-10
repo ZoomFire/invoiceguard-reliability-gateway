@@ -1,6 +1,6 @@
 # Phase 3 code walkthrough
 
-Line numbers below refer to the current Phase 3 implementation; confirm with `rg -n` after changes.
+Historical notes below retain examples from earlier phases. For the current source map and end-to-end trace, use [Phase 10 codebase navigation](../interview/03-codebase-navigation.md) and [request flow](../interview/04-complete-request-flow.md). Confirm line numbers with `rg -n` after code changes.
 
 Current anchors: app assembly and readiness/errors are in `app/main.py`; routes in `app/api/v1.py`; nested schemas in `app/schemas/invoice.py`; PostgreSQL mappings in `app/db/models.py`; transactions in `app/repositories/invoices.py`; engine/session setup in `app/db/session.py`; Alembic revisions in `alembic/versions/`; database tests in `tests/test_database.py`.
 
@@ -99,3 +99,15 @@ Hinglish: pehle machine ID + scope check; phir tenant key ke record se. Callback
 `web/src/main.tsx` maps public routes and `/app` workspace routes. `components/Shell.tsx` keeps site navigation separate from operations navigation. `session.tsx` holds theme and the user-pasted key in memory. `api.ts` sends `X-API-Key` and idempotency headers through the same-origin `/api/v1` path. `WorkspacePages.tsx` uses TanStack Query for server reads, and the invoice form uses integer decimal units for its estimate before FastAPI validates the submitted total. `PlaygroundPage.tsx` calls actual local mock scenarios with synthetic data. The FastAPI static mount serves a built SPA only when `web/dist/index.html` exists.
 
 Verification status: TypeScript and ESLint pass. Vite is blocked by Windows Application Control, so source inspection is not equivalent to a rendered browser walkthrough.
+
+## Phase 8 QA and benchmark path
+
+`tests/conftest.py` parses the dedicated test DSN, truncates only `invoiceguard_test`, and disposes pools. `tests/test_config_security.py` proves unsupported production mode raises validation errors. `scripts/benchmark_api.py` replaces runtime DB settings with guarded test URLs, starts the actual FastAPI app on an ephemeral loopback socket, issues temporary test keys, measures health/list/same-key POST latency, verifies PostgreSQL invoice/job/idempotency counts, and removes only run-prefixed test data in FK-safe order. It never starts the worker or contacts the external world.
+
+`web/vitest.config.ts` runs `api.test.ts` in jsdom; it checks auth headers/error mapping/no retry and integer-cent synthetic totals. `components/Shell.test.tsx` drives menu route selection, Escape, theme naming and the no-key workspace gate through user-visible roles. Real local browser inspection additionally loaded 20 route patterns across eight widths. That browser sweep is manual tooling evidence, not Playwright automation.
+
+Current full run: backend 66 passed; frontend 7 passed; backend statement coverage 80%. The test report lists unexecuted chaos, browser and deployment checks separately.
+
+## Phase 9 deployment path
+
+`Dockerfile` uses Node builder → Python dependency builder → runtime image, then copies `web/dist`, Alembic and app/provider code. `scripts/container_entrypoint.sh` builds private provider/webhook URLs from hostports, optionally owns the provider data mount, and launches the app as UID `invoiceguard` through `gosu`. `docker-compose.yml` wires PostgreSQL → locked migration → API/worker and private mock provider; named volumes persist local state. `.github/workflows/ci.yml` separates PostgreSQL backend integration from frontend checks. `render.yaml` defines the paid web/worker/private-provider/Postgres topology. These files are prepared but not executed because Docker and a Git remote/cloud account are unavailable.

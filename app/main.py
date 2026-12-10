@@ -8,7 +8,7 @@ from typing import AsyncIterator
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1 import router as v1_router
@@ -185,7 +185,7 @@ def create_app(
     if (web_dist / "index.html").is_file():
         def serve_frontend(
             request: Request, frontend_path: str = ""
-        ) -> FileResponse | JSONResponse:
+        ) -> Response:
             if frontend_path == "api" or frontend_path.startswith("api/"):
                 return JSONResponse(
                     status_code=404,

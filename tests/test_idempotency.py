@@ -11,7 +11,6 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.db.models import DEFAULT_TENANT_ID
 from app.core.config import get_settings
 from app.db.session import create_database_engine, create_session_factory
 from app.main import create_app

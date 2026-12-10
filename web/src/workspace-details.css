@@ -1012,6 +1012,7 @@
   }
   .nav-inner {
     width: calc(100% - 28px);
+    gap: 0;
   }
   .brand {
     font-size: 16px;

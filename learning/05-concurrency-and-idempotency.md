@@ -64,7 +64,7 @@ PostgreSQL `INSERT ... ON CONFLICT` applies to unique conflicts. It is not a gen
 
 ## 3. Idempotency key contract
 
-**POST /api/v1/invoices** requires a client-generated **Idempotency-Key** (1–128 allowed ASCII characters). Keep it the same for retries of one logical operation; use a fresh random key for a new operation. Scope is tenant + versioned operation **invoice.create.v1** + key. Current API uses a fixed demo tenant, not a client-selected tenant, because authentication is not implemented.
+**POST /api/v1/invoices** requires a client-generated **Idempotency-Key** (1–128 allowed ASCII characters). Keep it the same for retries of one logical operation; use a fresh random key for a new operation. Scope is authenticated tenant + versioned operation **invoice.create.v1** + key. The tenant comes from the API-key principal, not a caller-selected field; see the current [auth implementation](../app/core/auth.py) and [capability matrix](../docs/PROJECT_CAPABILITY_MATRIX.md).
 
 | Request | Result | Durable invoice effect |
 |---|---|---|
@@ -122,9 +122,9 @@ An **IntegrityError** aborts the transaction. SQLAlchemy's context rolls back wh
 
 ## 6. Storage and security tradeoffs
 
-The dedicated table separates request retry lifecycle from invoice business columns and can grow into future operation state. Its composite key avoids collisions between tenants and operations. A fixed tenant avoids pretending unauthenticated client data is identity. Invoice GET is tenant scoped in the repository.
+The dedicated table separates request retry lifecycle from invoice business columns and can grow into future operation state. Its composite key avoids collisions between tenants and operations. Current tenant identity comes from the authenticated API-key principal rather than caller input. Invoice GET is tenant scoped in the repository.
 
-There is no automatic key expiry/deletion. Table growth is real; dropping keys without recovery/late-retry policy could admit duplicates. Future rate limits, authenticated tenant context, retention/tombstones and archival are required before public production exposure. Local idempotency cannot promise exactly-once side effects at an external tax/payment provider; future outbox/jobs and reconciliation are needed.
+There is no automatic key expiry/deletion. Table growth is real; dropping keys without recovery/late-retry policy could admit duplicates. Current API-key and process-local request limits exist, but shared quotas, retention/tombstones and archival are required before public production exposure. Local idempotency cannot promise exactly-once side effects at an external tax/payment provider; durable jobs and reconciliation are implemented locally.
 
 ## 7. Code map
 

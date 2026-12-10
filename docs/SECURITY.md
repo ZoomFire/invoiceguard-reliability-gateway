@@ -1,4 +1,6 @@
-# Phase 4 security notes
+# Phase 4 security baseline (historical)
+
+> This section records the Phase 4 security state and is superseded where noted by the Phase 6 addendum below. Current API keys, scopes, tenant derivation, webhook protections and remaining risks are described in the Phase 6 sections.
 
 ## Implemented safeguards
 
@@ -63,9 +65,9 @@ Mock signature v1 is `v1=` plus lowercase hex HMAC-SHA256 over `timestamp + "." 
 | Authentication/function authorization | Hashed API keys, scopes, expiry/revocation; admin scopes for recovery/worker health | No interactive dashboard/session login |
 | Property assignment/data exposure | Strict Pydantic request models and response schemas | Review any future fields before exposing them |
 | Resource consumption | 1 MiB global body cap; smaller webhook cap; pagination max; per-key and per-provider-account token bucket | Rate buckets are process-local, not shared across API instances |
-| SSRF / unsafe upstream | Mock provider destination is loopback-only, redirects/proxy env disabled; mock callback only loopback | A future live adapter needs fixed configured hosts and egress controls |
+| SSRF / unsafe upstream | Local/test mock URLs are loopback-only; redirects/proxy env are disabled; portfolio callback host is explicitly allowlisted for the private API service | A future live adapter needs fixed configured hosts and egress controls |
 | SQL injection | SQLAlchemy expression queries and bound values | Raw SQL still needs review when introduced |
-| CORS/CSRF/XSS | No browser session or cookie auth and no permissive CORS middleware; explicit API-key header | No frontend security headers/CSP are configured because there is no browser UI |
+| CORS/CSRF/XSS | No browser session or cookie auth and no permissive CORS middleware; API key remains explicit | The React UI exists, but CSP/security headers and full XSS/accessibility review remain unverified |
 | Secrets | `.env` excluded from Git; configuration placeholders only; secrets omitted from logs | Production secret manager/rotation is deployment work |
 
 The 2023 OWASP API Security Top 10 labels are used as an awareness checklist, not as proof of coverage: [official OWASP list](https://api-security.owasp.org/editions/2023/en/0x11-t10/).
@@ -75,7 +77,7 @@ The 2023 OWASP API Security Top 10 labels are used as an awareness checklist, no
 - `/health` and `/ready` disclose only process/storage status and are public.
 - `GET /api/v1` is public. Invoice/job/submission/audit endpoints require a key and matching tenant scope.
 - `GET /metrics` requires `ops:read` and is tenant-scoped. `GET /workers/health` requires `admin:ops` because heartbeat data is process-wide. Recovery requires `admin:recovery` and remains development/test only.
-- Failure simulation headers only work in local/test mock mode. The provider simulator must bind to loopback; `/v1/webhooks/deliver` is disabled unless explicitly enabled in a local shell.
+- Failure simulation headers only work in local/test mock mode. The provider simulator is loopback-bound locally; the portfolio simulator is private-network-only with webhook simulation enabled only for its allowlisted API callback.
 - Logs include request ID, route, status and duration; never log authorization headers, raw webhook bodies, signatures or secrets.
 
 ## Local controls and test

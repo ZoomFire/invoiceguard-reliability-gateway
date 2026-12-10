@@ -60,3 +60,23 @@ Webhook tests exercise valid HMAC, changed signed content, old timestamp, duplic
 ## Phase 7 — Vite blocked by local Application Control
 
 `npm run typecheck` and `npm run lint` work, but Vite build and dev startup both stop while loading `@rollup/rollup-win32-x64-msvc` with `ERR_DLOPEN_FAILED`. Windows Application Control names the native module as blocked. I stopped at the policy boundary rather than trying to replace/disable the control. Result: source checks are verified; actual rendering, screenshots and browser flows remain unverified.
+
+## Phase 8 — supported WASM bundler and live browser
+
+The native Rollup package was blocked by the host. `@rollup/wasm-node` is Rollup's platform-independent Node build. Installing it alone did not alter Vite's `rollup` resolution; declaring the npm alias in the frontend dev dependencies made Vite dedupe to the WASM build. `npm run dev` and `npm run build` then succeeded without changing Windows security policy. npm audit reported zero advisories at installation/check time.
+
+The first FastAPI startup after `web/dist` appeared failed during route construction: FastAPI attempted to turn `FileResponse | JSONResponse` into a Pydantic response model. Annotating the SPA handler with the common `Response` base class fixed schema generation; the app then started on free port 8001 and returned 200 for `/` and `/docs`. Port 8000 was already occupied, so verification used a separate port and did not stop that process.
+
+At 360 CSS px, the first of 160 route/viewport checks found horizontal overflow. Bounding boxes showed `.nav-inner` had an inherited 18px flex gap while the brand and action group nearly filled its available width. Removing that gap only below the existing 560px breakpoint resolved the overflow; a repeat of all 160 combinations showed none.
+
+## Phase 8 — controlled benchmark cleanup order
+
+The first API benchmark ran its HTTP cases, then the cleanup transaction violated a `RESTRICT` FK: processing jobs reference provider-submission rows. PostgreSQL rolled the transaction back, leaving only the run's synthetic rows in `invoiceguard_test`. I queried the unique `P8-<run-id>` references, deleted dependent audit/jobs before provider submissions/items/idempotency/invoice rows, removed the six temporary API keys by their test-run window, verified no synthetic rows remained, then fixed cleanup dependency order in `scripts/benchmark_api.py` and reran successfully. The successful run verified cleanup again.
+
+## Phase 8 — production configuration finding
+
+Settings default to local mock mode and there is no production adapter. Allowing `APP_ENV=production` would make a deployed API appear configured while no supported worker can deliver provider jobs. Added a Pydantic model validator that rejects production mode until a production provider and worker mode exist, plus parameterized fail-closed tests. Development/test defaults remain unchanged.
+
+## Phase 9 — deployment configuration boundaries
+
+No Dockerfile, Compose topology, CI workflow or Git remote was present; Docker Desktop is not installed in the available host. Prepared artifacts are therefore source-reviewed, not image/cloud verified. Render internal hostnames are generated; Blueprint references exact `hostport` values, and the entrypoint adds the scheme before process startup. The mock webhook allowlist accepts loopback only in dev/test and one explicitly configured service host in portfolio mode. Production remains rejected.

@@ -16,4 +16,4 @@ A worker can crash after the provider accepted an invoice but before the worker 
 
 The eligible-job partial index orders due `pending` and `retry_scheduled` rows by schedule, creation, and ID. A second partial index finds expired `processing` leases. Audit events record enqueue, claims, provider boundaries, retries, terminal outcomes, recovery, and operator action. They complement mutable current-state rows rather than replacing them.
 
-The current implementation intentionally handles one job at a time per worker process. It does not claim multi-tenant authentication, high availability, a throughput target, exactly-once provider effects, or production-grade schema rollout at arbitrary load.
+The current implementation intentionally handles one job at a time per worker process. It supports tenant-scoped API keys/queries but has no PostgreSQL RLS, high-availability deployment, production throughput target, exactly-once provider effects, or production-grade schema rollout at arbitrary load.

@@ -60,3 +60,22 @@ Use PostgreSQL `processing_jobs` rather than adding Redis/Kafka/RabbitMQ for thi
 6. **Mock revision is not provider reality:** only synthetic tests use revisions. Actual Marmin documentation says events represent latest state and has a different raw-body/Base64 HMAC contract.
 7. **Process-local rate limits:** no Redis dependency for a local demo; document lack of cross-process coordination.
 8. **No live Marmin calls:** credentials, provisioned account, full UAE invoice schema and sandbox access are unavailable. Do not infer live compatibility from mock tests.
+
+## Phase 8 quality engineering
+
+1. **Measure only in the dedicated test database:** the HTTP benchmark validates loopback and a distinct `*_test` PostgreSQL database before app startup; it uses synthetic references and removes its own rows. This prevents accidental test traffic from reaching the dev database or a provider.
+2. **Verify financial invariants, not only HTTP success:** same-key load requires one invoice, one processing job, one idempotency record, and N−1 replays. A fast burst with duplicate durable effects fails the benchmark.
+3. **Use Rollup WASM under host policy:** Windows Application Control blocks the native Rollup binding. The official `@rollup/wasm-node` package is an npm alias for `rollup`; Vite dev and production build now run without changing the OS policy. Native-vs-WASM performance was not compared.
+4. **Fail closed for production:** both supported provider modes are currently local mock or disabled, and the worker has no production adapter. `APP_ENV=production` raises settings validation instead of appearing deployable while work cannot be safely delivered.
+5. **Fix measured overflow at the source:** remove the inherited mobile flex gap at max 560px, rather than clipping the page; the repeated 160 route/viewport sweep then showed zero document overflow.
+6. **Don't add database indexes without measured evidence:** current index/query shape matches tested access paths; no Phase 8 query-plan bottleneck justified a migration.
+
+## Phase 9 deployment decisions
+
+1. **Prepare a portfolio-specific `APP_ENV=portfolio`:** retain the hard failure for `production`; this profile only supports the explicit mock provider and never enables real submission.
+2. **Choose Render paid resources for the first complete topology:** current free Postgres expiration, suspended web services, and no free worker/private services cannot support persistent end-to-end invoice processing.
+3. **Serve React from FastAPI for same-origin UX:** this uses the existing static fallback and avoids a separate frontend/API CORS boundary.
+4. **Keep worker, mock provider, and database private:** public HTTP terminates at the API; the mock callback is signed and host allowlisted.
+5. **Use PostgreSQL advisory locking for migration commands:** separate services may deploy concurrently, so migration execution must serialize and remain idempotent.
+6. **Keep GitHub Actions validation separate from deployment secrets:** this workflow uses read-only permissions and no credentials; deployment automation cannot be activated before a repository remote and approved account setup.
+7. **Do not represent manifests as a deployment:** Docker, GitHub, Render account and billing are unavailable/unapproved here. Reports label the artifacts as prepared, not verified in those environments.

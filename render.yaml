@@ -1,0 +1,117 @@
+services:
+  - type: web
+    name: invoiceguard-api
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: /usr/local/bin/container-api
+    autoDeployTrigger: checksPass
+    healthCheckPath: /ready
+    preDeployCommand: python -m scripts.migrate_with_lock
+    envVars:
+      - key: APP_ENV
+        value: portfolio
+      - key: LOG_LEVEL
+        value: INFO
+      - key: PROVIDER_MODE
+        value: mock
+      - key: DATABASE_URL
+        fromDatabase:
+          name: invoiceguard-db
+          property: connectionString
+      - key: DATABASE_MIGRATION_URL
+        fromDatabase:
+          name: invoiceguard-db
+          property: connectionString
+      - key: MOCK_PROVIDER_HOSTPORT
+        fromService:
+          name: invoiceguard-provider
+          type: pserv
+          property: hostport
+      - key: MOCK_WEBHOOK_SECRET
+        fromGroup: invoiceguard-secrets
+      - key: API_RATE_LIMIT_PER_MINUTE
+        value: "30"
+      - key: HEALTHCHECK_URL
+        value: http://127.0.0.1:10000/health
+
+  - type: worker
+    name: invoiceguard-worker
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python -m app.worker
+    autoDeployTrigger: checksPass
+    preDeployCommand: python -m scripts.migrate_with_lock
+    envVars:
+      - key: APP_ENV
+        value: portfolio
+      - key: LOG_LEVEL
+        value: INFO
+      - key: PROVIDER_MODE
+        value: mock
+      - key: DATABASE_URL
+        fromDatabase:
+          name: invoiceguard-db
+          property: connectionString
+      - key: MOCK_PROVIDER_HOSTPORT
+        fromService:
+          name: invoiceguard-provider
+          type: pserv
+          property: hostport
+
+  - type: pserv
+    name: invoiceguard-provider
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python -m uvicorn mock_provider.main:app --host 0.0.0.0 --port 8010
+    autoDeployTrigger: checksPass
+    disk:
+      name: provider-state
+      mountPath: /app/.local
+      sizeGB: 1
+    envVars:
+      - key: APP_ENV
+        value: portfolio
+      - key: MOCK_PROVIDER_DB
+        value: /app/.local/provider.sqlite3
+      - key: CHOWN_DATA_DIR
+        value: "1"
+      - key: HEALTHCHECK_URL
+        value: http://127.0.0.1:8010/health
+      - key: MOCK_WEBHOOK_SECRET
+        fromGroup: invoiceguard-secrets
+      - key: MOCK_PROVIDER_ALLOW_WEBHOOK_SIMULATION
+        value: "true"
+      - key: INVOICEGUARD_API_HOSTPORT
+        fromService:
+          name: invoiceguard-api
+          type: web
+          property: hostport
+      - key: MOCK_WEBHOOK_ALLOWED_HOST
+        fromService:
+          name: invoiceguard-api
+          type: web
+          property: host
+
+databases:
+  - name: invoiceguard-db
+    databaseName: invoiceguard
+    user: invoiceguard
+    region: singapore
+    plan: 0.1c-256mb
+    diskSizeGB: 1
+    postgresMajorVersion: "16"
+
+envVarGroups:
+  - name: invoiceguard-secrets
+    envVars:
+      - key: MOCK_WEBHOOK_SECRET
+        generateValue: true

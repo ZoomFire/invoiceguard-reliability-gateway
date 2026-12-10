@@ -35,9 +35,9 @@ HMAC fail ho toh no inbox write. DB fail ho toh no ACK success. Unknown invoice 
 
 ## 4. Threat model and safeguards
 
-Assets: invoice money fields, tenant boundaries, API secrets, signing secret, provider outcome, audit history. Attack surfaces: REST routes, webhook endpoint, local operator scripts, mock callback, provider HTTP. Controls: least scope, tenant filter, body limits, pagination, token bucket, ORM parameters, loopback-only mock URLs, no redirect/proxy inheritance, safe logs.
+Assets: invoice money fields, tenant boundaries, API secrets, signing secret, provider outcome, audit history. Attack surfaces: REST routes, webhook endpoint, local operator scripts, mock callback, provider HTTP. Controls: least scope, tenant filter, body limits, pagination, process-local token bucket, ORM parameters, loopback-only local mock URLs or exact private portfolio callback host, no redirect/proxy inheritance, safe logs.
 
-OWASP API 2023 risks especially relevant: BOLA (object ID cross-tenant), broken auth/function permission, resource exhaustion, SSRF and unsafe third-party consumption. Current app uses process-local rate limits; that is not a cluster quota. No browser cookie means classic CSRF path isn't in use; no browser UI means CSP/XSS controls aren't configured. CORS would not authenticate an API client.
+OWASP API 2023 risks especially relevant: BOLA (object ID cross-tenant), broken auth/function permission, resource exhaustion, SSRF and unsafe third-party consumption. Current app uses process-local rate limits; that is not a cluster quota. The browser UI uses no cookie auth, so classic cookie-based CSRF is not the current flow; CSP/security headers and full XSS review still need work. CORS would not authenticate an API client.
 
 ## 5. Source walkthrough
 

@@ -3,12 +3,13 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     app_name: str = "InvoiceGuard"
-    app_env: str = "development"
+    app_env: Literal["development", "test", "portfolio", "production"] = "development"
     log_level: str = "INFO"
     database_url: str | None = None
     database_migration_url: str | None = None
@@ -32,8 +33,20 @@ class Settings(BaseSettings):
     webhook_rate_limit_per_minute: int = 300
     mock_provider_allow_webhook_simulation: bool = False
     invoiceguard_webhook_url: str = "http://127.0.0.1:8000/api/v1/webhooks/mock-provider"
+    mock_webhook_allowed_host: str | None = None
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @model_validator(mode="after")
+    def reject_unsupported_production_mode(self) -> "Settings":
+        if self.app_env == "production":
+            raise ValueError(
+                "Production mode is unavailable until a production provider adapter "
+                "and production-safe worker configuration are implemented."
+            )
+        if self.app_env == "portfolio" and self.provider_mode != "mock":
+            raise ValueError("Portfolio mode requires the mock provider; real provider submission is unavailable.")
+        return self
 
 
 @lru_cache
