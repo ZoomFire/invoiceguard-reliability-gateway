@@ -12,6 +12,10 @@ See [baseline report](BASELINE_REPORT.md) for the full table. The largest tested
 
 Thirty sequential `GET /health` requests averaged 3.66 ms with p95 3.45 ms; authenticated paginated invoice-list requests averaged 13.11 ms with p95 14.38 ms. Small sample p99 values have high variance and are descriptive only.
 
+## Phase 10 local rerun (2026-12-10)
+
+The same script and isolated loopback `invoiceguard_test` setup were rerun. Thirty sequential health requests measured mean 5.81 ms and p95 5.76 ms; thirty authenticated paginated invoice-list requests measured mean 18.76 ms and p95 19.50 ms. At 100 simultaneous same-key invoice creates, mean latency was 1,306.86 ms, p95 1,938.65 ms and throughput 43.32 responses/s. All 100 returned HTTP 201 while producing one invoice/job/claim and 99 replays. This is a separate single run from the older Phase 8 snapshot, not an optimization comparison.
+
 ## Interpretation and limits
 
 - Average describes central tendency; p95 means 95% of measured requests finished at or below that value. A long tail can harm some users even when average latency looks acceptable.

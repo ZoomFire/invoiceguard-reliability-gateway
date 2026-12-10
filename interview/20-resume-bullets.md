@@ -7,11 +7,11 @@
 Repository: https://github.com/ZoomFire/invoiceguard-reliability-gateway
 
 - Built a typed FastAPI invoice gateway with PostgreSQL-backed idempotency and atomic invoice/job persistence; one 100-client local burst returned 100/100 successes, created one invoice/job, and replayed 99 requests.
-- Implemented a PostgreSQL-backed worker with `SKIP LOCKED`, expiring leases, fencing tokens, bounded retries, and reconciliation; integration tests validated mock timeout recovery without duplicate provider submission.
+- Implemented a PostgreSQL-backed worker with `SKIP LOCKED`, expiring leases, fencing tokens, and bounded retries; integration tests cover six mock-provider failure scenarios, including timeout reconciliation without duplicate submission.
 - Secured tenant APIs with scoped API-key digests and HMAC-signed webhook processing, adding deduplication, replay-window validation, and ordering guards tested across automated security and concurrent-delivery scenarios.
-- Shipped a React/TypeScript product site and key-gated operations workspace; verified 66 backend and 7 frontend tests, 80% statement coverage, and a 1,185-ms p95 on one local 100-client same-key burst.
+- Shipped a React/TypeScript product site and key-gated operations workspace; verified 66 backend and 7 frontend tests, 80% statement coverage, and a 1,939-ms p95 on one local 100-client same-key burst.
 
-Metric context: the p95 figure rounds 1,184.93 ms from a single loopback benchmark at 100 concurrent clients using one idempotency key. Throughput was 70.42 responses/s in that run; neither value is a production SLO or capacity claim.
+Metric context: the p95 figure rounds 1,938.65 ms from the Dec 10 single loopback benchmark at 100 concurrent clients using one idempotency key; throughput was 43.32 responses/s. An earlier run measured 1,184.93 ms p95 and 70.42 responses/s. Neither run establishes a production SLO or capacity claim.
 
 ## Backend Engineer
 
