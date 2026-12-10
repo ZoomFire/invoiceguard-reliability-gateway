@@ -23,7 +23,7 @@ Analogy: a courier counter gives you a receipt once the parcel is registered, wh
 ## What is real and what is not
 
 - Verified locally: REST API, PostgreSQL persistence, idempotent request replay, a PostgreSQL-backed worker queue, mock provider HTTP, retry/reconciliation paths, API-key scopes, mock signed webhooks, React build and tests.
-- Prepared but not execution-verified: Dockerfile, Compose stack, GitHub Actions workflow, and Render Blueprint.
+- Verified: GitHub Actions CI has passed the configured backend and frontend jobs. Prepared but not execution-verified: Dockerfile image build and Compose runtime. The Render Blueprint has not been provisioned; no cloud deployment or public URL exists.
 - Not implemented/verified: real Marmin provider calls, cloud deployment, public URL, production operations, or a claim of one-million-invoice capacity. See the [capability matrix](../docs/PROJECT_CAPABILITY_MATRIX.md).
 
 ## First request sketch
