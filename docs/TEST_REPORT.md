@@ -167,6 +167,12 @@ This single small sample showed two processes slower than one, likely dominated 
 - `npm --prefix web test` — **7 passed** across 2 files in 3.78 seconds.
 - PostgreSQL was stopped afterward, restoring its initial state; a socket check confirmed `127.0.0.1:55432` was closed. No production or development database data was modified by this verification.
 
+## Financial rounding boundary and full regression
+
+- Existing arithmetic used `Decimal.quantize(..., ROUND_HALF_UP)` per line, but no test covered an exact half-cent. Added `test_line_extensions_use_half_up_rounding_before_persistence`: two `0.001 × 5.00` lines each round from `$0.005` to `$0.01`; PostgreSQL stores subtotal/total `$0.02` and both line totals `$0.01`.
+- The focused PostgreSQL test passed (**1 passed in 1.04 seconds**). The full isolated backend suite then passed **67 tests in 41.55 seconds** with **80%** statement coverage (1,946 statements; 389 missed). Both test and migration URLs were checked to resolve to loopback `invoiceguard_test` before execution.
+- Local PostgreSQL was stopped afterward and port `55432` verified closed. The behavior is now directly tested for the chosen half-up, per-line demo rule; this does not establish jurisdiction-specific tax compliance.
+
 ## CI portability follow-up
 
 The first public GitHub Actions run (`48497214482`, commit `770c5cd`) passed the frontend job and backend lint, type checking, dependency validation, and migrations, but its PostgreSQL suite had **64 passed and 2 failed**. Both failing outage tests replaced the local-only port `55432`; CI PostgreSQL uses port `5432`, so they accidentally connected to a healthy service. A shared test helper now selects an unused loopback port. The affected tests pass locally (**2 passed**), and the full local regression passes (**66 passed in 44.60 seconds**); Ruff and Pyright pass. The corrected commit `28cdeb9` is verified by green GitHub Actions run [48499355306](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48499355306): frontend job passed; backend suite had **66 passed in 19.07 seconds**, and coverage reported **81%** (2,112 statements; 399 missed). The local coverage result remains the separate earlier 80% measurement (1,946 statements; 389 missed).

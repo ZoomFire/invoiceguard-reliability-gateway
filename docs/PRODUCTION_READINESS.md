@@ -8,7 +8,7 @@
 
 | Area | Status | Evidence / remaining condition |
 |---|---|---|
-| Core backend functions | PASS | 66 PostgreSQL-backed/API/worker/webhook tests passed locally. |
+| Core backend functions | PASS | 67 PostgreSQL-backed/API/worker/webhook tests passed locally. |
 | Financial decimal rules | PASS | Decimal validation, NUMERIC columns and two-decimal totals are tested; documented demo rule is not tax compliance. |
 | Database migrations | PASS | Dedicated test database downgraded 07→base then upgraded through 07; development DB remained at 07. |
 | Idempotency and duplicate business references | PASS | Concurrent same-key integration tests and 100-client local HTTP burst produced one invoice/job/claim and 99 replays. |
@@ -21,7 +21,7 @@
 | Playground scenarios | BLOCKED for browser execution | UI route rendered, but scenario calls were not triggered from browser. Backend integration tests cover controlled mock outcomes. |
 | Responsive layout | PASS for overflow checks | 160 route/viewport combinations at eight widths: no horizontal overflow after targeted mobile flex fix. Not a complete visual regression suite. |
 | Accessibility | BLOCKED / partial | Semantic patterns and 7 component tests; no axe, contrast, screen-reader or complete keyboard audit. |
-| Automated tests | PASS with coverage caveat | Backend 66 passed; frontend 7 passed. Backend statement coverage 80%; worker 58%, provider submissions 25%. |
+| Automated tests | PASS with coverage caveat | Backend 67 passed locally; frontend 7 passed. Backend statement coverage 80%; worker 58%, provider submissions 25%. CI run `48500928270` separately recorded 66 backend tests and 81% coverage. |
 | Load/performance | PASS as bounded local measurement | HTTP same-key concurrency 1–100 with verified PostgreSQL invariants; no production capacity/SLO claim. |
 | Frontend bundle/build | PASS | TypeScript, lint, Vitest, Vite build all pass. JS 412.92 kB raw / 123.23 kB gzip. |
 | Dependency checks | PARTIAL | `npm audit`: 0 advisories; Phase 9 Ruff/Pyright and `pip check` pass. `pip-audit`/Bandit vulnerability scans remain unrun. |

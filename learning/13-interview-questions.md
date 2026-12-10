@@ -190,7 +190,7 @@
 
 ### 30. How did you test and improve InvoiceGuard?
 
-**English:** In the Phase 8 run I rebuilt the isolated PostgreSQL test schema, ran 62 backend tests and 7 Vitest tests, measured 100 same-key HTTP requests with one durable invoice/job/claim, checked 20 routes at eight viewports, fixed a mobile flex overflow, and made production mode fail closed. A later Phase 10 audit reran 66 backend tests; local results are not production capacity or live-provider proof.
+**English:** In the Phase 8 run I rebuilt the isolated PostgreSQL test schema, ran 62 backend tests and 7 Vitest tests, measured 100 same-key HTTP requests with one durable invoice/job/claim, checked 20 routes at eight viewports, fixed a mobile flex overflow, and made production mode fail closed. A later Phase 10 audit reran 67 backend tests; local results are not production capacity or live-provider proof.
 
 **Hinglish:** Maine correctness ko rows se verify kiya, route/layout sweep ki, measured mobile overflow fix kiya aur unsupported production setup ko startup par reject kiya. Har number local scope ke saath hi batata hoon.
 

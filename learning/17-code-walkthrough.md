@@ -106,7 +106,7 @@ Verification status: TypeScript and ESLint pass. Vite is blocked by Windows Appl
 
 `web/vitest.config.ts` runs `api.test.ts` in jsdom; it checks auth headers/error mapping/no retry and integer-cent synthetic totals. `components/Shell.test.tsx` drives menu route selection, Escape, theme naming and the no-key workspace gate through user-visible roles. Real local browser inspection additionally loaded 20 route patterns across eight widths. That browser sweep is manual tooling evidence, not Playwright automation.
 
-Current full run: backend 66 passed; frontend 7 passed; backend statement coverage 80%. The test report lists unexecuted chaos, browser and deployment checks separately.
+Current full run: backend 67 passed; frontend 7 passed; backend statement coverage 80%. The test report lists unexecuted chaos, browser and deployment checks separately.
 
 ## Phase 9 deployment path
 

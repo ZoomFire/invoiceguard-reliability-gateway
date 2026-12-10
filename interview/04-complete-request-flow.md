@@ -1,6 +1,6 @@
 # Complete invoice request flow
 
-This trace is grounded in `tests/test_provider_integration.py::test_invoice_and_job_are_atomic_and_replay_does_not_add_work`. The test uses `invoiceguard_test`, an ephemeral loopback mock-provider HTTP server, synthetic invoice data and an injected worker. The complete test suite was rerun with **66 passed** after the DB URL preflight.
+This trace is grounded in `tests/test_provider_integration.py::test_invoice_and_job_are_atomic_and_replay_does_not_add_work`. The test uses `invoiceguard_test`, an ephemeral loopback mock-provider HTTP server, synthetic invoice data and an injected worker. The latest complete test suite passed **67 tests** after the DB URL preflight.
 
 ```mermaid
 sequenceDiagram

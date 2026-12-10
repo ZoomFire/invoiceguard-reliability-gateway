@@ -4,7 +4,7 @@ Status applies to this checkout as of 10 December 2026. `PASS` means verified lo
 
 | Check | Status | Evidence |
 |---|---|---|
-| Backend tests | PASS locally and in CI | 66 PostgreSQL-backed tests pass locally and in green GitHub Actions run `48499355306`. |
+| Backend tests | PASS locally and in CI | 67 PostgreSQL-backed tests pass locally; green GitHub Actions run `48499355306` passed 66 tests before the new half-cent rounding test was added. |
 | Frontend tests | PASS locally and in CI | 7 Vitest tests; GitHub Actions frontend job passed. |
 | Type checking / lint / production build | PASS locally and in CI | Ruff/Pyright pass locally; GitHub backend lint/type and frontend type/lint/build all passed. Docker image build remains unavailable. |
 | Integration tests | PASS locally | PostgreSQL, provider simulator and webhook integration paths; cloud not tested. |

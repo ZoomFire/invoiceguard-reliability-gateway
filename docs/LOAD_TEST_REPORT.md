@@ -8,7 +8,7 @@ At concurrency 100: 100 requests, 100 expected 201 responses, 1 created invoice,
 
 ## Phase 10 local rerun (2026-12-10)
 
-The same bounded script was rerun against `invoiceguard_test` after checking that both test URLs used `127.0.0.1`, and that the test schema was at migration `20261209_07`. It issued 1, 10, 25, 50 and 100 simultaneous requests per same-key case. All requests returned HTTP 201, with one invoice/job/idempotency claim and `n-1` replay responses at each concurrency. No unexpected failures occurred. The API simulator defines six tested failure cases: validation rejection, timeout before acceptance, timeout after acceptance, rate limiting, provider unavailability, and malformed response. Its duplicate-reference handling is defined but lacks a dedicated scenario test; see the [provider simulator](../mock_provider/main.py#L22) and [integration tests](../tests/test_provider_integration.py#L167).
+The same bounded script was rerun against `invoiceguard_test` after checking that both test URLs used `127.0.0.1`, and that the test schema was at migration `20261209_07`. It issued 1, 10, 25, 50 and 100 simultaneous requests per same-key case. All requests returned HTTP 201, with one invoice/job/idempotency claim and `n-1` replay responses at each concurrency. No unexpected failures occurred.
 
 | Same-key clients | Requests | Created / replayed | Mean ms | p95 ms | Throughput responses/s |
 |---:|---:|---:|---:|---:|---:|

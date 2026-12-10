@@ -14,6 +14,6 @@
 4. Replay the same idempotency key; show replay metadata and that local invoice/job count remains one.
 5. In a safe local/test run, trigger after-accept timeout; show `submission_uncertain`, reconciliation and eventual accepted state.
 6. Show job and audit history; explain which endpoint/scope provides each view.
-7. Close with evidence: 66 backend tests, 7 frontend tests, 80% statement coverage and limits (mock only, no cloud, not production load).
+7. Close with evidence: 67 backend tests, 7 frontend tests, 80% statement coverage and limits (mock only, no cloud, not production load).
 
 Never claim the browser demo itself performed a Marmin request. If local servers or a key are unavailable, use the recorded test evidence rather than manufacturing a live state.

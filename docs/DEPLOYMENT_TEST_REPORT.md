@@ -6,7 +6,7 @@ No container build, cloud provisioning or public deployment was performed. Docke
 
 ## Verified before container work
 
-Phase 8 evidence is recorded in [TEST_REPORT.md](TEST_REPORT.md), [BASELINE_REPORT.md](BASELINE_REPORT.md), and [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md). The final local regression now has **66 backend tests passed**, **7 frontend tests passed**, and **80% backend statement coverage**. These are not Docker/cloud results.
+Phase 8 evidence is recorded in [TEST_REPORT.md](TEST_REPORT.md), [BASELINE_REPORT.md](BASELINE_REPORT.md), and [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md). The latest local regression has **67 backend tests passed**, **7 frontend tests passed**, and **80% backend statement coverage**. These are not Docker/cloud results.
 
 ## Phase 9 artifacts awaiting validation
 

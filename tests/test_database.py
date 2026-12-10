@@ -66,6 +66,35 @@ def test_postgres_persists_invoice_and_related_items(database: DatabaseFixture) 
     assert item_row.line_total == Decimal("118.00")
 
 
+def test_line_extensions_use_half_up_rounding_before_persistence(database: DatabaseFixture) -> None:
+    payload = invoice_payload("INV-ROUND-HALF-UP")
+    payload["line_items"] = [
+        {"description": "Half-cent A", "quantity": "0.001", "unit_price": "5.00", "tax_amount": "0.00"},
+        {"description": "Half-cent B", "quantity": "0.001", "unit_price": "5.00", "tax_amount": "0.00"},
+    ]
+    payload["total_amount"] = "0.02"
+
+    with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
+        response = client.post(
+            "/api/v1/invoices", json=payload, headers={"Idempotency-Key": "round-half-up-lines"}
+        )
+    assert response.status_code == 201
+
+    with database.engine.connect() as connection:
+        invoice = connection.execute(
+            text("SELECT subtotal, tax_amount, total_amount FROM invoices WHERE reference_number = :ref"),
+            {"ref": "INV-ROUND-HALF-UP"},
+        ).one()
+        line_totals = connection.execute(
+            text("SELECT line_total FROM invoice_items WHERE invoice_id = :id ORDER BY position"),
+            {"id": UUID(response.json()["id"])},
+        ).scalars().all()
+    assert invoice.subtotal == Decimal("0.02")
+    assert invoice.tax_amount == Decimal("0.00")
+    assert invoice.total_amount == Decimal("0.02")
+    assert line_totals == [Decimal("0.01"), Decimal("0.01")]
+
+
 def test_database_unique_constraint_rejects_duplicate_reference(database: DatabaseFixture) -> None:
     with TestClient(create_app(repository=database.repository), headers=auth_headers(database)) as client:
         assert client.post(
