@@ -24,8 +24,11 @@ This is a source-grounded guide, not a claim that the learner has mastered the m
 18. [Live coding exercises](18-live-coding-exercises.md)
 19. [150-question bank](19-interview-question-bank.md)
 20. [Verified resume material](20-resume-bullets.md)
-21. [Knowledge tracker](24-knowledge-tracker.md)
-22. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
+21. [Project pitches](21-project-pitches.md)
+22. [Local demo script](22-live-demo-script.md)
+23. [AI-assisted development ownership](28-ai-assisted-ownership.md) — use only claims you can personally support.
+24. [Knowledge tracker](24-knowledge-tracker.md)
+25. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
 
 ## Existing verified evidence
 
