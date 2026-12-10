@@ -174,7 +174,7 @@ flowchart TB
   NPM --> TS[Typecheck / ESLint / Vitest / Vite build]
 ```
 
-The jobs are independent; this workflow does not build/publish Docker images or deploy. The first observed run passed frontend but exposed two outage tests that assumed local-only PostgreSQL port `55432`; GitHub uses service port `5432`, so the tests accidentally connected to a healthy database. The tests now select an unused loopback port. Green run [48499355306](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48499355306) on commit `28cdeb9` verifies both jobs, 66 backend tests, migration, quality checks and frontend build.
+The jobs are independent; this workflow does not build/publish Docker images or deploy. The first observed run passed frontend but exposed two outage tests that assumed local-only PostgreSQL port `55432`; GitHub uses service port `5432`, so the tests accidentally connected to a healthy database. The tests now select an unused loopback port. Green run [48500928270](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48500928270) on commit `0e9b1b9` verifies both jobs, 66 backend tests, migration, quality checks and frontend build.
 
 ## Frontend and API boundary
 
@@ -195,22 +195,81 @@ Frontend source is under `web/src`: route composition in `main.tsx`, API calls i
 
 ## Deployment topology and verification boundary
 
-The target topology is documented in [deployment architecture](DEPLOYMENT_ARCHITECTURE.md): one image for API, worker, and private mock process; managed PostgreSQL; separate persistent mock-provider SQLite disk. Dockerfile, Compose, GitHub Actions workflow, and Render Blueprint exist in source. Docker has not been built locally and no cloud resources have been provisioned. The public GitHub repository is [`ZoomFire/invoiceguard-reliability-gateway`](https://github.com/ZoomFire/invoiceguard-reliability-gateway). The latest observed main-branch CI run, [48500124285](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48500124285), passed on `f47fd54`; treat deployment topology as prepared infrastructure-as-code, not a deployed service.
+The target topology is documented in [deployment architecture](DEPLOYMENT_ARCHITECTURE.md): one image for API, worker, and private mock process; managed PostgreSQL; separate persistent mock-provider SQLite disk. Dockerfile, Compose, GitHub Actions workflow, and Render Blueprint exist in source. Docker has not been built locally and no cloud resources have been provisioned. The public GitHub repository is [`ZoomFire/invoiceguard-reliability-gateway`](https://github.com/ZoomFire/invoiceguard-reliability-gateway). The latest observed main-branch CI run, [48500928270](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48500928270), passed on `0e9b1b9`; treat deployment topology as prepared infrastructure-as-code, not a deployed service.
 
-## Component ownership
+## Component contracts and operational behavior
 
-| Concern | Primary source | Responsibility |
-|---|---|---|
-| App creation, lifecycle, middleware, static assets | `app/main.py` | Construct app and shared resources, mount routes/static build, close resources |
-| HTTP endpoints and status mapping | `app/api/v1.py` | Validate protocol-level inputs, call service/repository, serialize responses |
-| Credentials and scopes | `app/core/auth.py` | Validate hashed API key and enforce route scopes |
-| Request normalization | `app/services/idempotency.py` | Canonical JSON and stable request fingerprint |
-| Invoice use case | `app/services/invoices.py` | Coordinate validation, identity, and persistence behavior |
-| Atomic invoice writes | `app/repositories/invoices.py` | Persist claim, invoice/items, submission, job, and audit transactionally |
-| Durable queue claims | `app/repositories/jobs.py` | Claim due work, lease/fence ownership, recover expired leases |
-| Provider contract/adapter | `app/providers/contracts.py`, `app/providers/mock_marmin.py` | Normalize provider boundary and implement mock HTTP contract |
-| Worker orchestration | `app/worker.py` | Execute jobs, classify responses, schedule retries/reconciliation |
-| Webhook inbox | `app/repositories/webhooks.py` | Persist/dedupe events and apply guarded state transitions |
-| UI/session/API client | `web/src/` | Product pages and typed same-origin API interactions |
-| Schema evolution | `alembic/versions/` | Versioned DDL; app startup does not create production tables |
+Each component below documents its contract, dependencies, failure boundary, recovery behavior, and security/performance constraints. These are observed repository behaviors, not production SLO guarantees.
+
+### App composition and HTTP boundary
+
+- **Source/functions:** `app/main.py::create_app`, lifespan, `/health`, `/ready`; `app/api/v1.py` route functions; request-context and request-size middleware.
+- **Input → output:** environment-backed settings plus HTTP request → JSON/status response, request/correlation ID, or static frontend response.
+- **Dependencies and responsibility:** composes repositories, SQLAlchemy engine/session factory, provider HTTP client, routers and error handlers. Sync route functions perform DB work; FastAPI serves HTTP and OpenAPI.
+- **Failure and recovery:** database-dependent handlers/readiness return 503; request validation is 422; conflict/not-found/provider errors are normalized. Client may retry a create using the same idempotency key. Lifespan closes engine/client resources.
+- **Security and performance:** request IDs and body-size limits are middleware concerns; docs/security middleware do not replace API auth. DB-bound sync routes use FastAPI's thread pool; readiness checks storage availability, while `/health` is process liveness only.
+
+### Authentication, authorization, and tenant scope
+
+- **Source/functions:** `app/core/auth.py::issue_api_key`, `require_api_key`, `require_scope`; tenant predicates in repositories.
+- **Input → output:** `X-API-Key` → `Principal(key_id, tenant_id, scopes)` or 401/403/429.
+- **Dependencies and responsibility:** PostgreSQL `api_keys` and `tenants`; prefix lookup, SHA-256 digest comparison, active/expiry checks, then scope authorization.
+- **Failure and recovery:** missing, malformed, expired, revoked, suspended or unknown credentials return 401; missing scope returns 403; DB outage returns 503; quota exhaustion returns 429 with `Retry-After`. Operators must issue/rotate credentials outside the public UI.
+- **Security and performance:** plaintext is returned only at issue time and is not persisted; digest compare is constant-time; tenant comes from the validated principal and all tenant-owned reads must filter by it. Rate limiting is process-local and auth performs DB lookup per request; there is no PostgreSQL RLS or distributed quota.
+
+### Validation, idempotency, and invoice transaction
+
+- **Source/functions:** `app/schemas/invoice.py`; `app/services/idempotency.py::invoice_request_fingerprint`; `app/services/invoices.py::InvoiceService.create_idempotent`; `app/repositories/invoices.py::create_idempotent`.
+- **Input → output:** validated invoice body, required key and principal tenant → canonical SHA-256 fingerprint plus invoice response and replay flag.
+- **Dependencies and responsibility:** Pydantic schemas, service layer and PostgreSQL repository. One transaction claims `(tenant, operation, key)`, writes invoice/items, provider submission, job and audit, then marks the claim complete.
+- **Failure and recovery:** matching key/body replays the original invoice; changed body under same key yields 409; duplicate business reference yields 409; failed writes roll back the transaction. Client retry after an ambiguous HTTP response uses the same key and unchanged payload.
+- **Security and performance:** tenant is server-derived, key fingerprint is comparison-only and not encryption, no request payload is logged. Contending unique-key inserts wait on PostgreSQL arbitration; short transaction scope and indexed unique keys bound the critical section. Amounts use `Decimal`/PostgreSQL `NUMERIC`, not binary float.
+
+### PostgreSQL and schema evolution
+
+- **Source/functions:** `app/db/models.py`, `app/db/session.py`, `alembic/env.py`, `alembic/versions/`.
+- **Input → output:** parameterized SQL/ORM operations and versioned migrations → durable relational state, constraint enforcement and transaction outcomes.
+- **Dependencies and responsibility:** PostgreSQL is source of truth for invoices and durable jobs; SQLAlchemy manages connections; Alembic owns DDL. Runtime and migration URLs use separate roles.
+- **Failure and recovery:** connection/query failures are mapped to 503 where handled; `/ready` checks the repository; migrations are rerun under the advisory-lock runner in the prepared deployment topology. Local dev/test recovery is documented in scripts; production backup/restore has not been exercised.
+- **Security and performance:** runtime role is DML-oriented and migration role owns schema changes; foreign keys, checks, unique constraints and tenant predicates defend data integrity. Bounded connection pooling, partial/due-job indexes and query plans support local workload; high-availability, backups and production sizing are not verified.
+
+### Durable queue and worker
+
+- **Source/functions:** `app/repositories/jobs.py::claim_next`, `mark_external_started`, `schedule`; `app/worker.py::InvoiceWorker.run_once`, `_schedule_safe_retry`, `_schedule_reconciliation`.
+- **Input → output:** due job row → leased/fenced `JobLease` → persisted completed, retry, reconciliation, dead-letter or manual-review state.
+- **Dependencies and responsibility:** PostgreSQL queue/audit state plus provider adapter and optional webhook inbox. Claim transaction uses `FOR UPDATE SKIP LOCKED`; claim commits before external HTTP.
+- **Failure and recovery:** known-safe transient outcomes schedule bounded exponential delay/jitter and honor `Retry-After`; timeout/malformed outcomes reconcile first; expired lease recovery examines `execution_stage`; stale fencing tokens cannot write. Exhaustion becomes dead letter or manual review according to ambiguity.
+- **Security and performance:** lease tokens prevent stale local writes, not remote side effects. No secrets/raw provider body are stored in job state. One worker executes one job synchronously; lease renewal, autoscaling and sustained multi-host load are absent.
+
+### Provider contract and mock integration
+
+- **Source/functions:** `app/providers/contracts.py::EInvoiceProvider`, `app/providers/mock_marmin.py::MockMarminProvider`, `mock_provider/main.py`.
+- **Input → output:** normalized `InvoiceSubmission` or external reference → normalized `ProviderResult` or typed provider exception.
+- **Dependencies and responsibility:** HTTPX client to separate mock-provider process; that process persists provider records in its own SQLite database. Adapter contains provider-specific HTTP, status normalization and Retry-After parsing.
+- **Failure and recovery:** mock tests model accepted, rejected, validation, rate-limit, unavailable, timeout, malformed and duplicate outcomes. Timeout may mean accepted; worker performs stable-reference status lookup. The real Marmin contract and idempotency behavior are not verified.
+- **Security and performance:** mock endpoint is loopback/private by configuration, not a public provider integration. Request bodies are bounded and error messages avoid response-body leakage. HTTP client is pooled with a configured timeout; mock SQLite is a single-writer local simulator, not a throughput stand-in.
+
+### Webhook receiver and durable inbox
+
+- **Source/functions:** `app/api/v1.py::receive_mock_webhook`; `app/core/webhook_signatures.py`; `app/repositories/webhooks.py::receive`, `process_one`.
+- **Input → output:** timestamp, event ID, signature and raw body → 202 for new persisted event, 200 for matching duplicate, or rejection/error status.
+- **Dependencies and responsibility:** configured HMAC secret, trusted provider/account-to-tenant mapping and PostgreSQL inbox. Receipt verifies before acknowledgement; worker applies event and invoice changes transactionally with audit.
+- **Failure and recovery:** bad signature/account is rejected; same event ID with changed digest conflicts; DB outage returns 503 without acknowledgement; unresolved invoice references receive bounded retries then fail for investigation. Duplicate redelivery is acknowledged without reapplying state.
+- **Security and performance:** raw bytes are HMAC-verified with constant-time comparison, size and timestamp windows are enforced, and raw secrets/body are not persisted. Unique provider/account/event key and eligible-event index support dedupe/polling. Quota is process-local; retention and real-provider signature protocol remain unresolved.
+
+### React product site and workspace
+
+- **Source/functions:** `web/src/main.tsx`, `session.tsx`, `api.ts`, `pages/`, components and styles.
+- **Input → output:** browser navigation, form input and optional in-memory API key → public content, local playground behavior or typed same-origin API data.
+- **Dependencies and responsibility:** React Router, typed API client, server-state/query layer and FastAPI. Public pages are explorable; workspace calls require a key and server permission.
+- **Failure and recovery:** API errors are surfaced in workspace flows; reload clears in-memory key. Vitest covers API-client and selected shell interactions, but Playwright authenticated flows and complete accessibility validation are not present.
+- **Security and performance:** frontend gate is UX only; backend scope/tenant checks are authoritative. Key is not written to local storage. Build output is measured, but no LCP/INP/CLS or deployed browser performance has been captured.
+
+### CI and deployment configuration
+
+- **Source:** `.github/workflows/ci.yml`, `Dockerfile`, `docker-compose.yml`, `render.yaml`, `scripts/migrate_with_lock.py`.
+- **Input → output:** Git push/PR → parallel backend PostgreSQL quality/test job and frontend type/lint/test/build job → check statuses; manifests describe (but do not instantiate) deployment resources.
+- **Dependencies and responsibility:** GitHub-hosted Ubuntu, PostgreSQL service, Python 3.12, Node 22 and GitHub Actions. CI does not build/publish the Docker image or deploy to Render.
+- **Failure and recovery:** failed check blocks a green status; latest observed main run [48500928270](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48500928270) passed. Docker/Compose runtime, hosted migration/deploy, cloud health and rollback have not been executed.
+- **Security and performance:** workflow grants read-only contents permission and uses synthetic CI credentials. Deployment config separates API/worker/mock processes and serializes migrations, but image hardening, hosted secrets, backups and actual resource performance remain unverified.
 
