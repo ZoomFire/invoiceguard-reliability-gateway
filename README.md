@@ -4,7 +4,7 @@ InvoiceGuard is an independent portfolio project: an e-invoicing reliability and
 
 ## Current phase
 
-Phase 10: implementation phases are being audited and converted into an interactive learning curriculum. The source-backed [capability matrix](docs/PROJECT_CAPABILITY_MATRIX.md) separates verified local/CI behavior from unexecuted deployment configuration. GitHub Actions run [48509978216](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48509978216) succeeded for commit `5639d47`, including 67 backend tests and 81% CI statement coverage. Docker has not been built, no cloud resource or deployed URL exists, and the provider remains a local mock. Start at the [interview guide](interview/README.md), [architecture atlas](docs/PHASE_10_ARCHITECTURE_ATLAS.md), and [Phase 10 requirements](docs/phases/PHASE_10_REQUIREMENTS.md); prior deployment evidence remains in [Phase 9 report](docs/DEPLOYMENT_TEST_REPORT.md).
+Phase 10: implementation phases are being audited and converted into an interactive learning curriculum. The source-backed [capability matrix](docs/PROJECT_CAPABILITY_MATRIX.md) separates verified local/CI behavior from unexecuted deployment configuration. Latest GitHub Actions run [48511631191](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48511631191) succeeded for commit `c1b25af`, including backend and frontend jobs. Docker has not been built, no cloud resource or deployed URL exists, and the provider remains a local mock. Start at the [interview guide](interview/README.md), [architecture atlas](docs/PHASE_10_ARCHITECTURE_ATLAS.md), and [Phase 10 requirements](docs/phases/PHASE_10_REQUIREMENTS.md); prior deployment evidence remains in [Phase 9 report](docs/DEPLOYMENT_TEST_REPORT.md).
 
 ## Development setup
 
@@ -31,7 +31,22 @@ python scripts/demo_idempotency.py
 
 Stop the local PostgreSQL process with `./scripts/stop_local_postgres.ps1`. Start the provider simulator separately with `python -m uvicorn mock_provider.main:app --host 127.0.0.1 --port 8010`. Set `PROVIDER_MODE=mock` in API and worker processes. Start the API and worker in separate terminals with `./scripts/start_api.ps1` and `python -m app.worker`. The API accepts durable work; only the worker calls the provider. See [the worker lab](docs/WORKER_ARCHITECTURE.md#local-lab).
 
-Frontend source is under `web/`. Run `npm --prefix web ci` and `npm --prefix web run dev` with the API listening on port 8000. `npm --prefix web test`, `typecheck`, `lint`, and `build` run the component checks and production preparation. The lockfile maps Rollup to its supported WASM distribution because this host blocks the native module. Vite serves the app locally; a production build creates `web/dist`, which FastAPI can serve on the same origin.
+Frontend source is under `web/`. In PowerShell, from the repository root, install the locked dependencies and start Vite with the API listening on port 8000:
+
+```powershell
+npm --prefix web ci
+npm --prefix web run dev
+```
+
+Alternatively, from `web/`, use `npm ci` then `npm run dev`. The lockfile maps Rollup to its supported WASM distribution because Windows Application Control blocks the native module used by stale or non-lockfile installs. If the error still names `@rollup/rollup-win32-x64-msvc`, stop Vite and reinstall with `npm --prefix web ci` so `node_modules` matches the lockfile; do not change the host application-control policy. Frontend checks are `npm --prefix web test`, `typecheck`, `lint`, and `build`. Vite serves the app locally; a production build creates `web/dist`, which FastAPI can serve on the same origin.
+
+The API launcher `./scripts/start_api.ps1` uses `.venv\Scripts\python.exe -m uvicorn`, avoiding the standalone `uvicorn.exe` launcher that some Windows Application Control policies block. If invoking the script is blocked, run the same module command directly from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+The Python interpreter itself must be permitted by the host policy.
 
 No database credentials or provider secrets belong in Git. `.env` is ignored; `.env.example` contains placeholders only.
 
@@ -50,7 +65,7 @@ Invoke-RestMethod http://127.0.0.1:8000/ready
 
 Compose retains PostgreSQL and mock-provider data in named volumes. Stop it with `docker compose --env-file .env.docker down`; do not add `-v` unless intentionally deleting that local state. See [operations runbook](docs/OPERATIONS_RUNBOOK.md). Docker Desktop is not installed in the current verification environment, so these commands and image sizes are not claimed as verified.
 
-GitHub Actions quality checks are defined in [.github/workflows/ci.yml](.github/workflows/ci.yml). The first public run exposed two backend test assumptions about PostgreSQL port 55432; tests now use an unused loopback port. Run [48509978216](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48509978216) passed both jobs on `5639d47`. Render is the documented paid portfolio target; no infrastructure is provisioned. The workspace is intentionally key-gated and there is no visitor-shared demo credential.
+GitHub Actions quality checks are defined in [.github/workflows/ci.yml](.github/workflows/ci.yml). The first public run exposed two backend test assumptions about PostgreSQL port 55432; tests now use an unused loopback port. Latest run [48511631191](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48511631191) passed both jobs on `c1b25af`. Render is the documented paid portfolio target; no infrastructure is provisioned. The workspace is intentionally key-gated and there is no visitor-shared demo credential.
 
 ## Architecture direction
 
@@ -70,4 +85,4 @@ Invoices, line items, idempotency results, jobs, and audit events persist in Pos
 
 The API uses PostgreSQL and Alembic migrations through revision 07. The latest local regression passed 67 backend tests and 7 frontend tests, with 80% backend statement coverage; CI run [48509978216](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48509978216) passed 67 backend tests and measured 81% coverage on its separate source denominator. The isolated 100-request same-key benchmark preserved one invoice/job/idempotency claim. See the [test report](docs/TEST_REPORT.md) for evidence and limitations. Phase 9 container/CI/Render configuration is published, but Docker has not been built and cloud resources have not been provisioned. No cloud URL or deployment success is claimed. `APP_ENV=production` intentionally fails closed because there is no real provider adapter or production worker policy. Local idempotency cannot guarantee exactly-once external effects.
 
-Phase 10 audit: the local regression against isolated `invoiceguard_test` passed 67 backend tests in 41.55 seconds; coverage measured 80% (1,946 statements; 389 missed). GitHub Actions run [48509978216](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48509978216) reports 81% for its separate 2,112-statement source denominator. Seven frontend tests passed locally and in CI. The isolated 100-request same-key benchmark is a bounded local measurement, not production capacity. Start learning at [interview/](interview/README.md) and review the [capability matrix](docs/PROJECT_CAPABILITY_MATRIX.md).
+Phase 10 audit: the local regression against isolated `invoiceguard_test` passed 67 backend tests in 41.55 seconds; coverage measured 80% (1,946 statements; 389 missed). GitHub Actions run [48511631191](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48511631191) passed backend and frontend jobs. Seven frontend tests passed in the recorded local regression and CI. The isolated 100-request same-key benchmark is a bounded local measurement, not production capacity. Start learning at [interview/](interview/README.md) and review the [capability matrix](docs/PROJECT_CAPABILITY_MATRIX.md).
