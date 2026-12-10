@@ -11,11 +11,13 @@ This is a source-grounded guide, not a claim that the learner has mastered the m
 5. [FastAPI, REST and HTTP](06-fastapi-interview.md)
 6. [PostgreSQL/database engineering](08-database-engineering.md)
 7. [SQL practice](07-sql-practice.md) — attempt the query prompts before requesting solutions.
-8. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
-9. [150-question bank](19-interview-question-bank.md)
-10. [Verified resume material](20-resume-bullets.md)
-11. [Knowledge tracker](24-knowledge-tracker.md)
-12. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
+8. [Distributed systems and worker reliability](09-distributed-systems.md)
+9. [External API integration](10-api-integration.md)
+10. [System design practice](15-system-design.md) — learner designs first; sample solution is withheld until attempt.
+11. [150-question bank](19-interview-question-bank.md)
+12. [Verified resume material](20-resume-bullets.md)
+13. [Knowledge tracker](24-knowledge-tracker.md)
+14. [Personalized revision schedule for Dec 10–17](26-revision-schedule.md)
 
 ## Existing verified evidence
 
