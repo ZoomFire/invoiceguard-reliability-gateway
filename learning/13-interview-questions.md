@@ -52,7 +52,7 @@
 
 ### 7. What is code coverage?
 
-**English:** Coverage reports which executable lines ran. InvoiceGuard measured 80% across 1,936 app/mock-provider statements; worker coverage was 58%, so important branches remain unexecuted. Coverage is not correctness.
+**English:** Coverage reports which executable lines ran. InvoiceGuard measured 80% across 1,946 app/mock-provider statements; worker coverage was 58%, so important branches remain unexecuted. Coverage is not correctness.
 
 **Hinglish:** Line chalna aur line sahi test hona alag cheezein hain. 80% coverage se ye claim nahi ki har bug pakda jayega.
 

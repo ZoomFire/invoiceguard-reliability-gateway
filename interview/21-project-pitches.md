@@ -6,7 +6,7 @@
 
 ## 60-second recruiter pitch
 
-“I built InvoiceGuard to learn how financial integrations should behave when networks fail. ERP developers send typed invoice requests to a FastAPI API. PostgreSQL stores the invoice, idempotency result, provider submission and background job atomically. A worker claims jobs with leases and fencing, calls an independent mock provider, and classifies failures into safe retries or reconciliation. The React/TypeScript site explains the product and provides a key-gated operations workspace. I verified 67 backend tests, 7 frontend tests, and 80% backend statement coverage locally. This is an independent portfolio project with no real Marmin adapter or cloud deployment.”
+“I built InvoiceGuard to learn how financial integrations should behave when networks fail. ERP developers send typed invoice requests to a FastAPI API. PostgreSQL stores the invoice, idempotency result, provider submission and background job atomically. A worker claims jobs with leases and fencing, calls an independent mock provider, and classifies failures into safe retries or reconciliation. The React/TypeScript site explains the product and provides a key-gated operations workspace. I verified 67 backend tests and 80% backend statement coverage locally; GitHub CI passed 67 backend and 7 frontend tests with 81% backend coverage. This is an independent portfolio project with no real Marmin adapter or cloud deployment.”
 
 ## 2-minute technical pitch
 

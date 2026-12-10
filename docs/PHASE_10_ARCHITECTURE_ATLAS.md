@@ -174,7 +174,7 @@ flowchart TB
   NPM --> TS[Typecheck / ESLint / Vitest / Vite build]
 ```
 
-The jobs are independent; this workflow does not build/publish Docker images or deploy. The first observed run passed frontend but exposed two outage tests that assumed local-only PostgreSQL port `55432`; GitHub uses service port `5432`, so the tests accidentally connected to a healthy database. The tests now select an unused loopback port. Successful run [48502369856](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48502369856) on commit `e833615` completed backend (59s) and frontend (26s) jobs in 62 seconds total. Detailed run [48500928270](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48500928270) recorded 66 backend tests, migration, quality checks and frontend build.
+The jobs are independent; this workflow does not build/publish Docker images or deploy. The first observed run passed frontend but exposed two outage tests that assumed local-only PostgreSQL port `55432`; GitHub uses service port `5432`, so the tests accidentally connected to a healthy database. The tests now select an unused loopback port. Successful run [48507376150](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48507376150) on commit `41736f9` passed backend (67 tests, 16.82s, 81% coverage) and frontend checks/build.
 
 ## Frontend and API boundary
 
@@ -195,7 +195,7 @@ Frontend source is under `web/src`: route composition in `main.tsx`, API calls i
 
 ## Deployment topology and verification boundary
 
-The target topology is documented in [deployment architecture](DEPLOYMENT_ARCHITECTURE.md): one image for API, worker, and private mock process; managed PostgreSQL; separate persistent mock-provider SQLite disk. Dockerfile, Compose, GitHub Actions workflow, and Render Blueprint exist in source. Docker has not been built locally and no cloud resources have been provisioned. The public GitHub repository is [`ZoomFire/invoiceguard-reliability-gateway`](https://github.com/ZoomFire/invoiceguard-reliability-gateway). Successful main-branch CI run [48502369856](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48502369856) passed on `e833615`; treat deployment topology as prepared infrastructure-as-code, not a deployed service.
+The target topology is documented in [deployment architecture](DEPLOYMENT_ARCHITECTURE.md): one image for API, worker, and private mock process; managed PostgreSQL; separate persistent mock-provider SQLite disk. Dockerfile, Compose, GitHub Actions workflow, and Render Blueprint exist in source. Docker has not been built locally and no cloud resources have been provisioned. The public GitHub repository is [`ZoomFire/invoiceguard-reliability-gateway`](https://github.com/ZoomFire/invoiceguard-reliability-gateway). Successful main-branch CI run [48507376150](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48507376150) passed on `41736f9`; treat deployment topology as prepared infrastructure-as-code, not a deployed service.
 
 ## Component contracts and operational behavior
 
@@ -270,6 +270,6 @@ Each component below documents its contract, dependencies, failure boundary, rec
 - **Source:** `.github/workflows/ci.yml`, `Dockerfile`, `docker-compose.yml`, `render.yaml`, `scripts/migrate_with_lock.py`.
 - **Input → output:** Git push/PR → parallel backend PostgreSQL quality/test job and frontend type/lint/test/build job → check statuses; manifests describe (but do not instantiate) deployment resources.
 - **Dependencies and responsibility:** GitHub-hosted Ubuntu, PostgreSQL service, Python 3.12, Node 22 and GitHub Actions. CI does not build/publish the Docker image or deploy to Render.
-- **Failure and recovery:** failed check blocks a green status; observed main run [48502369856](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48502369856) passed. Docker/Compose runtime, hosted migration/deploy, cloud health and rollback have not been executed.
+- **Failure and recovery:** failed check blocks a green status; observed main run [48507376150](https://github.com/ZoomFire/invoiceguard-reliability-gateway/actions/runs/48507376150) passed. Docker/Compose runtime, hosted migration/deploy, cloud health and rollback have not been executed.
 - **Security and performance:** workflow grants read-only contents permission and uses synthetic CI credentials. Deployment config separates API/worker/mock processes and serializes migrations, but image hardening, hosted secrets, backups and actual resource performance remain unverified.
 

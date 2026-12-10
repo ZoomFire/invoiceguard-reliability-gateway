@@ -33,7 +33,7 @@ Thousands of tests do not automatically imply reliability: they might all assert
 
 Mock = programmable stand-in; stub = canned answer; fake = simplified working implementation; spy = records calls. Use them for deterministic branching, not as proof of a Postgres `SKIP LOCKED` lock. `FastAPI TestClient` runs ASGI in-process. The worker/provider integration tests also start separate loopback Uvicorn services and use HTTPX, so they cross a real socket boundary.
 
-The current regression command passed **62 tests** in **34.32 seconds** after rebuilding the isolated test schema. Coverage.py executed **1,936** application/mock-provider statements; **80%** ran in that suite. Worker coverage is 58% and provider-submission coverage 25%, so important untested branches remain. Code coverage counts executed lines; it does not prove assertions are meaningful.
+The current regression command passed **67 tests** in **41.55 seconds** after rebuilding the isolated test schema. Coverage.py executed **1,946** application/mock-provider statements; **80%** ran in that suite. Worker coverage is 58% and provider-submission coverage 25%, so important untested branches remain. Code coverage counts executed lines; it does not prove assertions are meaningful.
 
 ## Lesson 3: PostgreSQL and financial correctness
 
